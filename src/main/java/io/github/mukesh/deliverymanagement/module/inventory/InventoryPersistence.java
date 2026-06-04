@@ -9,7 +9,7 @@ public interface InventoryPersistence {
 
     Optional<Inventory> findById(Long id);
 
-    List<Inventory> findByLocationName(String locationName);
+    List<Inventory> findByLocationId(Long locationId);
 
     Inventory save(Inventory inventory);
 }

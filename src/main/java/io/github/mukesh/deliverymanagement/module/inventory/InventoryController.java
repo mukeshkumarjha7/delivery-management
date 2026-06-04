@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -33,30 +34,32 @@ public class InventoryController extends AuthenticatedApiController {
         return ResponseEntity.ok(ApiResponse.ok(inventoryService.findById(id)));
     }
 
-    @GetMapping("/location/{locationName}")
-    public ResponseEntity<ApiResponse<List<Inventory>>> findByLocationName(@PathVariable String locationName) {
-        return ResponseEntity.ok(ApiResponse.ok(inventoryService.findByLocationName(locationName)));
+    @GetMapping("/location/{locationId}")
+    public ResponseEntity<ApiResponse<List<Inventory>>> findByLocation(@PathVariable Long locationId) {
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.findByLocationId(locationId)));
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Inventory>> create(@RequestBody Inventory inventory) {
+    public ResponseEntity<ApiResponse<Inventory>> create(
+            @RequestParam Long locationId,
+            @RequestParam Long productId,
+            @RequestBody Map<String, BigDecimal> body) {
+        BigDecimal quantity = body.getOrDefault("quantityGallons", BigDecimal.ZERO);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created(inventoryService.create(inventory)));
+                .body(ApiResponse.created(inventoryService.create(locationId, productId, quantity)));
     }
 
     @PostMapping("/{id}/restock")
     public ResponseEntity<ApiResponse<Inventory>> restock(
             @PathVariable Long id,
             @RequestBody Map<String, BigDecimal> body) {
-        BigDecimal amount = body.get("amount");
-        return ResponseEntity.ok(ApiResponse.ok(inventoryService.restock(id, amount)));
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.restock(id, body.get("amount"))));
     }
 
     @PostMapping("/{id}/consume")
     public ResponseEntity<ApiResponse<Inventory>> consume(
             @PathVariable Long id,
             @RequestBody Map<String, BigDecimal> body) {
-        BigDecimal amount = body.get("amount");
-        return ResponseEntity.ok(ApiResponse.ok(inventoryService.consume(id, amount)));
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.consume(id, body.get("amount"))));
     }
 }

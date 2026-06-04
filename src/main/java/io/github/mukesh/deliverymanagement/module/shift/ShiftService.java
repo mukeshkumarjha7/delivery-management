@@ -41,16 +41,27 @@ public class ShiftService {
         return shiftPersistence.findByDriverId(driverId);
     }
 
+    @Transactional(readOnly = true)
+    public List<Shift> findActive() {
+        return shiftPersistence.findByStatus(ShiftStatus.ACTIVE);
+    }
+
     @Transactional
     public Shift create(Long driverId, Long vehicleId, Shift shift) {
         Driver driver = driverPersistence.findById(driverId)
                 .orElseThrow(() -> new ResourceNotFoundException("Driver", driverId));
         Vehicle vehicle = vehiclePersistence.findById(vehicleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
+
         if (shiftPersistence.hasActiveShift(driverId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Driver already has an active shift");
         }
+        if (shiftPersistence.vehicleAlreadyBookedOnDate(vehicleId, shift.getShiftDate())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Vehicle " + vehicle.getPlateNumber() + " is already allocated on " + shift.getShiftDate());
+        }
+
         shift.assignTo(driver, vehicle);
         return shiftPersistence.save(shift);
     }
@@ -80,7 +91,7 @@ public class ShiftService {
     @Transactional
     public Shift cancel(Long id) {
         Shift shift = findById(id);
-        if (shift.getStatus() != ShiftStatus.SCHEDULED && shift.getStatus() != ShiftStatus.ACTIVE) {
+        if (shift.getStatus() == ShiftStatus.COMPLETED || shift.getStatus() == ShiftStatus.CANCELLED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Cannot cancel a shift that is already COMPLETED or CANCELLED");
         }

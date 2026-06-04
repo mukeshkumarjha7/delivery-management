@@ -3,6 +3,7 @@ package io.github.mukesh.deliverymanagement.module.shift;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,8 +29,18 @@ public class ShiftPersistenceImpl implements ShiftPersistence {
     }
 
     @Override
+    public List<Shift> findByStatus(ShiftStatus status) {
+        return shiftRepository.findByStatus(status);
+    }
+
+    @Override
     public boolean hasActiveShift(Long driverId) {
         return shiftRepository.existsByDriverIdAndStatus(driverId, ShiftStatus.ACTIVE);
+    }
+
+    @Override
+    public boolean vehicleAlreadyBookedOnDate(Long vehicleId, LocalDate date) {
+        return shiftRepository.existsByVehicleIdAndShiftDate(vehicleId, date);
     }
 
     @Override

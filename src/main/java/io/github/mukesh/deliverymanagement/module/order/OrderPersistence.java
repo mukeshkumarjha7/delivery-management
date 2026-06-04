@@ -9,9 +9,9 @@ public interface OrderPersistence {
 
     Optional<Order> findById(Long id);
 
-    List<Order> findByDriverId(Long driverId);
+    List<Order> findByShiftId(Long shiftId);
 
-    List<Order> findByVehicleId(Long vehicleId);
+    List<Order> findByDriverId(Long driverId);
 
     List<Order> findByStatus(OrderStatus status);
 

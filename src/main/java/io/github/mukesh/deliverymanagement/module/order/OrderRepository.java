@@ -6,9 +6,9 @@ import java.util.List;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
-    List<Order> findByDriverId(Long driverId);
+    List<Order> findByShiftId(Long shiftId);
 
-    List<Order> findByVehicleId(Long vehicleId);
+    List<Order> findByShift_DriverId(Long driverId);
 
     List<Order> findByStatus(OrderStatus status);
 }

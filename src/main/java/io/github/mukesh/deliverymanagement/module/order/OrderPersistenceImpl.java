@@ -23,13 +23,13 @@ public class OrderPersistenceImpl implements OrderPersistence {
     }
 
     @Override
-    public List<Order> findByDriverId(Long driverId) {
-        return orderRepository.findByDriverId(driverId);
+    public List<Order> findByShiftId(Long shiftId) {
+        return orderRepository.findByShiftId(shiftId);
     }
 
     @Override
-    public List<Order> findByVehicleId(Long vehicleId) {
-        return orderRepository.findByVehicleId(vehicleId);
+    public List<Order> findByDriverId(Long driverId) {
+        return orderRepository.findByShift_DriverId(driverId);
     }
 
     @Override

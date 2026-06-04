@@ -1,0 +1,44 @@
+package io.github.mukesh.deliverymanagement.module.product;
+
+import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+@Service
+public class ProductService {
+
+    @Autowired
+    private ProductPersistence productPersistence;
+
+    @Transactional(readOnly = true)
+    public List<Product> findAll() {
+        return productPersistence.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public Product findById(Long id) {
+        return productPersistence.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+    }
+
+    @Transactional
+    public Product create(Product product) {
+        if (productPersistence.existsByName(product.getName())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Product '" + product.getName() + "' already exists");
+        }
+        return productPersistence.save(product);
+    }
+
+    @Transactional
+    public Product update(Long id, Product updated) {
+        Product existing = findById(id);
+        existing.update(updated.getName(), updated.getDescription());
+        return productPersistence.save(existing);
+    }
+}

@@ -1,12 +1,13 @@
 package io.github.mukesh.deliverymanagement.module.inventory;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
+import io.github.mukesh.deliverymanagement.module.location.Location;
+import io.github.mukesh.deliverymanagement.module.product.Product;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
@@ -15,30 +16,22 @@ import java.math.BigDecimal;
 @Table(name = "inventory")
 public class Inventory extends BaseEntity {
 
-    @Column(name = "location_name", nullable = false)
-    private String locationName;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "location_id", nullable = false)
+    private Location location;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "location_type", nullable = false)
-    private LocationType locationType;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "product_id", nullable = false)
+    private Product product;
 
-    @Column(name = "product_name", nullable = false)
-    private String productName;
-
-    @Column(name = "quantity_gallons", nullable = false, precision = 14, scale = 2)
+    @Column(name = "quantity_gallons", nullable = false)
     private BigDecimal quantityGallons;
 
     protected Inventory() {}
 
-    @JsonCreator
-    public Inventory(
-            @JsonProperty("locationName") String locationName,
-            @JsonProperty("locationType") LocationType locationType,
-            @JsonProperty("productName") String productName,
-            @JsonProperty("quantityGallons") BigDecimal quantityGallons) {
-        this.locationName = locationName;
-        this.locationType = locationType;
-        this.productName = productName;
+    public Inventory(Location location, Product product, BigDecimal quantityGallons) {
+        this.location = location;
+        this.product = product;
         this.quantityGallons = quantityGallons;
     }
 
@@ -50,8 +43,7 @@ public class Inventory extends BaseEntity {
         this.quantityGallons = this.quantityGallons.subtract(amount);
     }
 
-    public String getLocationName() { return locationName; }
-    public LocationType getLocationType() { return locationType; }
-    public String getProductName() { return productName; }
+    public Location getLocation() { return location; }
+    public Product getProduct() { return product; }
     public BigDecimal getQuantityGallons() { return quantityGallons; }
 }

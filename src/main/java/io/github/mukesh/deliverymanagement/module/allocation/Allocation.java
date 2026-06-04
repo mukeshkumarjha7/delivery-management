@@ -28,9 +28,6 @@ public class Allocation extends BaseEntity {
     @JoinColumn(name = "inventory_id", nullable = false)
     private Inventory inventory;
 
-    @Column(name = "product_name", nullable = false)
-    private String productName;
-
     @Column(name = "allocated_quantity", nullable = false, precision = 14, scale = 2)
     private BigDecimal allocatedQuantity;
 
@@ -49,7 +46,6 @@ public class Allocation extends BaseEntity {
     public void assignTo(Shift shift, Inventory inventory) {
         this.shift = shift;
         this.inventory = inventory;
-        this.productName = inventory.getProductName();
     }
 
     public void markLoaded() {
@@ -62,7 +58,6 @@ public class Allocation extends BaseEntity {
 
     public Shift getShift() { return shift; }
     public Inventory getInventory() { return inventory; }
-    public String getProductName() { return productName; }
     public BigDecimal getAllocatedQuantity() { return allocatedQuantity; }
     public AllocationStatus getStatus() { return status; }
 }

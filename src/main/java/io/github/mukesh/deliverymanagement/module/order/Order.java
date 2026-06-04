@@ -3,8 +3,8 @@ package io.github.mukesh.deliverymanagement.module.order;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
-import io.github.mukesh.deliverymanagement.module.driver.Driver;
-import io.github.mukesh.deliverymanagement.module.vehicle.Vehicle;
+import io.github.mukesh.deliverymanagement.module.location.Location;
+import io.github.mukesh.deliverymanagement.module.shift.Shift;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -24,19 +24,12 @@ import java.util.List;
 public class Order extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "driver_id", nullable = false)
-    private Driver driver;
+    @JoinColumn(name = "shift_id", nullable = false)
+    private Shift shift;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "vehicle_id", nullable = false)
-    private Vehicle vehicle;
-
-    @Column(name = "destination_name", nullable = false)
-    private String destinationName;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "destination_type", nullable = false)
-    private DestinationType destinationType;
+    @JoinColumn(name = "location_id", nullable = false)
+    private Location location;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -51,12 +44,7 @@ public class Order extends BaseEntity {
     protected Order() {}
 
     @JsonCreator
-    public Order(
-            @JsonProperty("destinationName") String destinationName,
-            @JsonProperty("destinationType") DestinationType destinationType,
-            @JsonProperty("items") List<OrderItem> items) {
-        this.destinationName = destinationName;
-        this.destinationType = destinationType;
+    public Order(@JsonProperty("items") List<OrderItem> items) {
         this.status = OrderStatus.PENDING;
         if (items != null) {
             this.items = new ArrayList<>(items);
@@ -64,9 +52,9 @@ public class Order extends BaseEntity {
         }
     }
 
-    public void assignTo(Driver driver, Vehicle vehicle) {
-        this.driver = driver;
-        this.vehicle = vehicle;
+    public void assignTo(Shift shift, Location location) {
+        this.shift = shift;
+        this.location = location;
     }
 
     public void complete() {
@@ -78,10 +66,8 @@ public class Order extends BaseEntity {
         this.failureReason = reason;
     }
 
-    public Driver getDriver() { return driver; }
-    public Vehicle getVehicle() { return vehicle; }
-    public String getDestinationName() { return destinationName; }
-    public DestinationType getDestinationType() { return destinationType; }
+    public Shift getShift() { return shift; }
+    public Location getLocation() { return location; }
     public OrderStatus getStatus() { return status; }
     public String getFailureReason() { return failureReason; }
     public List<OrderItem> getItems() { return items; }

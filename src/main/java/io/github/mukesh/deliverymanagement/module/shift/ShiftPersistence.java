@@ -1,5 +1,6 @@
 package io.github.mukesh.deliverymanagement.module.shift;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,7 +12,11 @@ public interface ShiftPersistence {
 
     List<Shift> findByDriverId(Long driverId);
 
+    List<Shift> findByStatus(ShiftStatus status);
+
     boolean hasActiveShift(Long driverId);
+
+    boolean vehicleAlreadyBookedOnDate(Long vehicleId, LocalDate date);
 
     Shift save(Shift shift);
 }

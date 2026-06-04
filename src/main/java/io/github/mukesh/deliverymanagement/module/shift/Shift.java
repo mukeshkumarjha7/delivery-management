@@ -48,17 +48,9 @@ public class Shift extends BaseEntity {
         this.vehicle = vehicle;
     }
 
-    public void start() {
-        this.status = ShiftStatus.ACTIVE;
-    }
-
-    public void complete() {
-        this.status = ShiftStatus.COMPLETED;
-    }
-
-    public void cancel() {
-        this.status = ShiftStatus.CANCELLED;
-    }
+    public void start() { this.status = ShiftStatus.ACTIVE; }
+    public void complete() { this.status = ShiftStatus.COMPLETED; }
+    public void cancel() { this.status = ShiftStatus.CANCELLED; }
 
     public Driver getDriver() { return driver; }
     public Vehicle getVehicle() { return vehicle; }

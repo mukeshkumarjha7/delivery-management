@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/orders")
@@ -32,6 +33,11 @@ public class OrderController extends AuthenticatedApiController {
         return ResponseEntity.ok(ApiResponse.ok(orderService.findById(id)));
     }
 
+    @GetMapping("/shift/{shiftId}")
+    public ResponseEntity<ApiResponse<List<Order>>> findByShift(@PathVariable Long shiftId) {
+        return ResponseEntity.ok(ApiResponse.ok(orderService.findByShiftId(shiftId)));
+    }
+
     @GetMapping("/driver/{driverId}")
     public ResponseEntity<ApiResponse<List<Order>>> findByDriver(@PathVariable Long driverId) {
         return ResponseEntity.ok(ApiResponse.ok(orderService.findByDriverId(driverId)));
@@ -39,11 +45,11 @@ public class OrderController extends AuthenticatedApiController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<Order>> create(
-            @RequestParam Long driverId,
-            @RequestParam Long vehicleId,
+            @RequestParam Long shiftId,
+            @RequestParam Long locationId,
             @RequestBody Order order) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created(orderService.create(driverId, vehicleId, order)));
+                .body(ApiResponse.created(orderService.create(shiftId, locationId, order)));
     }
 
     @PostMapping("/{id}/complete")
@@ -51,4 +57,11 @@ public class OrderController extends AuthenticatedApiController {
         return ResponseEntity.ok(ApiResponse.ok("Order completed", orderService.complete(id)));
     }
 
+    @PostMapping("/{id}/fail")
+    public ResponseEntity<ApiResponse<Order>> fail(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(ApiResponse.ok("Order failed",
+                orderService.fail(id, body.get("reason"))));
+    }
 }

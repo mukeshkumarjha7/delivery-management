@@ -23,8 +23,8 @@ public class InventoryPersistenceImpl implements InventoryPersistence {
     }
 
     @Override
-    public List<Inventory> findByLocationName(String locationName) {
-        return inventoryRepository.findByLocationName(locationName);
+    public List<Inventory> findByLocationId(Long locationId) {
+        return inventoryRepository.findByLocationId(locationId);
     }
 
     @Override

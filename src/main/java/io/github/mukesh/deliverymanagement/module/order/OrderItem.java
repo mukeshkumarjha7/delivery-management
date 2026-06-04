@@ -4,12 +4,14 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
+import io.github.mukesh.deliverymanagement.module.product.Product;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 import java.math.BigDecimal;
 
@@ -22,8 +24,16 @@ public class OrderItem extends BaseEntity {
     @JsonIgnore
     private Order order;
 
-    @Column(name = "product_name", nullable = false)
-    private String productName;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "product_id")
+    private Product product;
+
+    /**
+     * Holds the productId from the incoming JSON until the service resolves it
+     * to a Product entity. Not persisted.
+     */
+    @Transient
+    private Long productId;
 
     @Column(name = "assigned_quantity", nullable = false)
     private BigDecimal assignedQuantity;
@@ -35,22 +45,27 @@ public class OrderItem extends BaseEntity {
 
     @JsonCreator
     public OrderItem(
-            @JsonProperty("productName") String productName,
+            @JsonProperty("productId") Long productId,
             @JsonProperty("assignedQuantity") BigDecimal assignedQuantity) {
-        this.productName = productName;
+        this.productId = productId;
         this.assignedQuantity = assignedQuantity;
     }
 
-    // called by Order to set back-reference
     void assignToOrder(Order order) {
         this.order = order;
+    }
+
+    public void assignProduct(Product product) {
+        this.product = product;
+        this.productId = null;
     }
 
     public void markDelivered(BigDecimal deliveredQuantity) {
         this.deliveredQuantity = deliveredQuantity;
     }
 
-    public String getProductName() { return productName; }
+    public Long getProductId() { return product != null ? product.getId() : productId; }
+    public Product getProduct() { return product; }
     public BigDecimal getAssignedQuantity() { return assignedQuantity; }
     public BigDecimal getDeliveredQuantity() { return deliveredQuantity; }
 }
