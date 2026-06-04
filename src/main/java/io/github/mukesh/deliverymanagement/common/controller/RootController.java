@@ -8,6 +8,6 @@ public class RootController {
 
     @GetMapping("/")
     public String root() {
-        return "redirect:/api/orders";
+        return "redirect:" + ApiRoutes.API_PREFIX + "/orders";
     }
 }

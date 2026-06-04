@@ -1,6 +1,6 @@
 package io.github.mukesh.deliverymanagement.module.vehicle;
 
-import io.github.mukesh.deliverymanagement.common.controller.BaseApiController;
+import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/vehicles")
-public class VehicleController extends BaseApiController {
+@RequestMapping("/vehicles")
+public class VehicleController extends AuthenticatedApiController {
 
     @Autowired
     private VehicleService vehicleService;

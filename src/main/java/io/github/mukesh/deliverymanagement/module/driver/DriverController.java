@@ -1,6 +1,6 @@
 package io.github.mukesh.deliverymanagement.module.driver;
 
-import io.github.mukesh.deliverymanagement.common.controller.BaseApiController;
+import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -11,13 +11,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/drivers")
-public class DriverController extends BaseApiController {
+@RequestMapping("/drivers")
+public class DriverController extends AuthenticatedApiController {
 
     @Autowired
     private DriverService driverService;
@@ -33,9 +34,11 @@ public class DriverController extends BaseApiController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Driver>> create(@RequestBody Driver driver) {
+    public ResponseEntity<ApiResponse<Driver>> create(
+            @RequestParam Long userId,
+            @RequestBody Driver driver) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created(driverService.create(driver)));
+                .body(ApiResponse.created(driverService.create(driver, userId)));
     }
 
     @PutMapping("/{id}")
