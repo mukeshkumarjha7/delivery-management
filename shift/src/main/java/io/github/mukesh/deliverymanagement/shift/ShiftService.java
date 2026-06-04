@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -46,23 +48,50 @@ public class ShiftService {
         return shiftPersistence.findByStatus(ShiftStatus.ACTIVE);
     }
 
+    /**
+     * Creates a shift for a driver. vehicleId is optional — a vehicle can be
+     * allocated later via allocateVehicle(). Enforces one vehicle per date when provided.
+     */
     @Transactional
     public Shift create(Long driverId, Long vehicleId, Shift shift) {
         Driver driver = driverPersistence.findById(driverId)
                 .orElseThrow(() -> new ResourceNotFoundException("Driver", driverId));
-        Vehicle vehicle = vehiclePersistence.findById(vehicleId)
-                .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
 
         if (shiftPersistence.hasActiveShift(driverId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Driver already has an active shift");
         }
+
+        shift.assignDriver(driver);
+
+        if (vehicleId != null) {
+            Vehicle vehicle = vehiclePersistence.findById(vehicleId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
+            if (shiftPersistence.vehicleAlreadyBookedOnDate(vehicleId, shift.getShiftDate())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Vehicle " + vehicle.getPlateNumber() + " is already allocated on " + shift.getShiftDate());
+            }
+            shift.assignVehicle(vehicle);
+        }
+
+        return shiftPersistence.save(shift);
+    }
+
+    /** Assigns a vehicle to an existing shift (the "vehicle allocation" step). */
+    @Transactional
+    public Shift allocateVehicle(Long shiftId, Long vehicleId) {
+        Shift shift = findById(shiftId);
+        if (shift.getStatus() != ShiftStatus.SCHEDULED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Vehicle can only be allocated to a SCHEDULED shift");
+        }
+        Vehicle vehicle = vehiclePersistence.findById(vehicleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
         if (shiftPersistence.vehicleAlreadyBookedOnDate(vehicleId, shift.getShiftDate())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Vehicle " + vehicle.getPlateNumber() + " is already allocated on " + shift.getShiftDate());
         }
-
-        shift.assignTo(driver, vehicle);
+        shift.assignVehicle(vehicle);
         return shiftPersistence.save(shift);
     }
 
@@ -72,6 +101,10 @@ public class ShiftService {
         if (shift.getStatus() != ShiftStatus.SCHEDULED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only SCHEDULED shifts can be started");
+        }
+        if (shift.getVehicle() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot start a shift without a vehicle allocated");
         }
         shift.start();
         return shiftPersistence.save(shift);
@@ -86,6 +119,35 @@ public class ShiftService {
         }
         shift.complete();
         return shiftPersistence.save(shift);
+    }
+
+    /**
+     * Auto-populates shifts for a driver for every working day in the given month.
+     *
+     * Working day = any day NOT in the request's offDays list (default: Thursday + Friday).
+     * Days that already have a shift for this driver are silently skipped.
+     * No vehicle is assigned — use POST /shifts/{id}/vehicle to allocate one later.
+     *
+     * Returns all newly created shifts for the month.
+     */
+    @Transactional
+    public List<Shift> populateMonthlyShifts(ShiftPopulateRequest req) {
+        Driver driver = driverPersistence.findById(req.driverId())
+                .orElseThrow(() -> new ResourceNotFoundException("Driver", req.driverId()));
+
+        LocalDate firstDay = LocalDate.of(req.year(), req.month(), 1);
+        LocalDate lastDay  = firstDay.withDayOfMonth(firstDay.lengthOfMonth());
+
+        List<Shift> created = new ArrayList<>();
+        for (LocalDate date = firstDay; !date.isAfter(lastDay); date = date.plusDays(1)) {
+            if (req.resolvedOffDays().contains(date.getDayOfWeek())) continue;
+            if (shiftPersistence.shiftExistsForDriverOnDate(driver.getId(), date)) continue;
+
+            Shift shift = new Shift(date, req.resolvedStartTime(), req.resolvedEndTime());
+            shift.assignDriver(driver);
+            created.add(shiftPersistence.save(shift));
+        }
+        return created;
     }
 
     @Transactional

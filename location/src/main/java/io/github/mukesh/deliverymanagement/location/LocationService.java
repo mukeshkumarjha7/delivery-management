@@ -38,7 +38,7 @@ public class LocationService {
     @Transactional
     public Location update(Long id, Location updated) {
         Location existing = findById(id);
-        existing.update(updated.getName(), updated.getAddress());
+        existing.update(updated.getName(), updated.getAddress(), updated.getLatitude(), updated.getLongitude());
         return locationPersistence.save(existing);
     }
 }

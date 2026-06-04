@@ -9,6 +9,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "locations")
 public class Location extends BaseEntity {
@@ -22,24 +24,38 @@ public class Location extends BaseEntity {
     @Column(nullable = false)
     private LocationType type;
 
+    @Column(precision = 9, scale = 6)
+    private BigDecimal latitude;
+
+    @Column(precision = 9, scale = 6)
+    private BigDecimal longitude;
+
     protected Location() {}
 
     @JsonCreator
     public Location(
             @JsonProperty("name") String name,
             @JsonProperty("address") String address,
-            @JsonProperty("type") LocationType type) {
+            @JsonProperty("type") LocationType type,
+            @JsonProperty("latitude") BigDecimal latitude,
+            @JsonProperty("longitude") BigDecimal longitude) {
         this.name = name;
         this.address = address;
         this.type = type;
+        this.latitude = latitude;
+        this.longitude = longitude;
     }
 
-    public void update(String name, String address) {
+    public void update(String name, String address, BigDecimal latitude, BigDecimal longitude) {
         this.name = name;
         this.address = address;
+        this.latitude = latitude;
+        this.longitude = longitude;
     }
 
     public String getName() { return name; }
     public String getAddress() { return address; }
     public LocationType getType() { return type; }
+    public BigDecimal getLatitude() { return latitude; }
+    public BigDecimal getLongitude() { return longitude; }
 }

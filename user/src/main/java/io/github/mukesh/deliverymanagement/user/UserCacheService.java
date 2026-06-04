@@ -27,7 +27,7 @@ public class UserCacheService extends GenericRedisCache<UserCacheDto> {
     protected Class<UserCacheDto> type() { return UserCacheDto.class; }
 
     /** Returns cached user data, loading from DB on a cache miss. */
-    public UserCacheDto getOrLoad(Long userId) {
+    public UserCacheDto get(Long userId) {
         return get(userId.toString()).orElseGet(() -> {
             User user = userService.findById(userId);
             UserCacheDto dto = new UserCacheDto(user.getId(), user.getEmail(), user.getRole());

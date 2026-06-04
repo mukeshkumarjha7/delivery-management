@@ -18,5 +18,7 @@ public interface ShiftPersistence {
 
     boolean vehicleAlreadyBookedOnDate(Long vehicleId, LocalDate date);
 
+    boolean shiftExistsForDriverOnDate(Long driverId, LocalDate date);
+
     Shift save(Shift shift);
 }

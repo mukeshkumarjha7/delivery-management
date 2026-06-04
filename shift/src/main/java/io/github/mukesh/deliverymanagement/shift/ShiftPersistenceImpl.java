@@ -14,24 +14,16 @@ public class ShiftPersistenceImpl implements ShiftPersistence {
     private ShiftRepository shiftRepository;
 
     @Override
-    public List<Shift> findAll() {
-        return shiftRepository.findAll();
-    }
+    public List<Shift> findAll() { return shiftRepository.findAll(); }
 
     @Override
-    public Optional<Shift> findById(Long id) {
-        return shiftRepository.findById(id);
-    }
+    public Optional<Shift> findById(Long id) { return shiftRepository.findById(id); }
 
     @Override
-    public List<Shift> findByDriverId(Long driverId) {
-        return shiftRepository.findByDriverId(driverId);
-    }
+    public List<Shift> findByDriverId(Long driverId) { return shiftRepository.findByDriverId(driverId); }
 
     @Override
-    public List<Shift> findByStatus(ShiftStatus status) {
-        return shiftRepository.findByStatus(status);
-    }
+    public List<Shift> findByStatus(ShiftStatus status) { return shiftRepository.findByStatus(status); }
 
     @Override
     public boolean hasActiveShift(Long driverId) {
@@ -44,7 +36,10 @@ public class ShiftPersistenceImpl implements ShiftPersistence {
     }
 
     @Override
-    public Shift save(Shift shift) {
-        return shiftRepository.save(shift);
+    public boolean shiftExistsForDriverOnDate(Long driverId, LocalDate date) {
+        return shiftRepository.existsByDriverIdAndShiftDate(driverId, date);
     }
+
+    @Override
+    public Shift save(Shift shift) { return shiftRepository.save(shift); }
 }

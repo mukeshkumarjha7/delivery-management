@@ -13,5 +13,7 @@ public interface ShiftRepository extends JpaRepository<Shift, Long> {
 
     boolean existsByVehicleIdAndShiftDate(Long vehicleId, LocalDate shiftDate);
 
+    boolean existsByDriverIdAndShiftDate(Long driverId, LocalDate shiftDate);
+
     List<Shift> findByStatus(ShiftStatus status);
 }

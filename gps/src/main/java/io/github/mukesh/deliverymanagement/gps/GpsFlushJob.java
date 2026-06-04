@@ -2,9 +2,12 @@ package io.github.mukesh.deliverymanagement.gps;
 
 import io.github.mukesh.deliverymanagement.shift.ShiftPersistence;
 import io.github.mukesh.deliverymanagement.vehicle.VehiclePersistence;
+import org.quartz.DisallowConcurrentExecution;
+import org.quartz.Job;
+import org.quartz.JobExecutionContext;
+import org.quartz.JobExecutionException;
+import org.quartz.PersistJobDataAfterExecution;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -12,13 +15,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Flushes buffered GPS pings from Redis into the database every 5 minutes.
+ * Quartz job that flushes buffered GPS pings from Redis into the database.
  *
- * Real-time fleet status is served from Redis (gps:current:{vehicleId}).
- * This job only handles durable persistence for historical queries and audits.
+ * Scheduled via GpsQuartzConfig (cron, every 5 minutes by default).
+ * @DisallowConcurrentExecution ensures a running flush completes before the next fires.
  */
-@Component
-public class GpsPersistenceJob {
+@DisallowConcurrentExecution
+@PersistJobDataAfterExecution
+public class GpsFlushJob implements Job {
 
     @Autowired
     private GpsBufferService gpsBufferService;
@@ -32,9 +36,17 @@ public class GpsPersistenceJob {
     @Autowired
     private ShiftPersistence shiftPersistence;
 
-    @Scheduled(cron = "${gps.flush.cron}")
+    @Override
     @Transactional
-    public void flush() {
+    public void execute(JobExecutionContext context) throws JobExecutionException {
+        try {
+            flush();
+        } catch (Exception e) {
+            throw new JobExecutionException("GPS flush failed", e);
+        }
+    }
+
+    private void flush() {
         Set<Long> vehicleIds = gpsBufferService.vehicleIdsWithBuffer();
         if (vehicleIds.isEmpty()) return;
 
