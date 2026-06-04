@@ -1,0 +1,5 @@
+dependencies {
+	implementation project(':common')
+	implementation project(':location')
+	implementation project(':product')
+}

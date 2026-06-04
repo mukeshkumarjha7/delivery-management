@@ -1,0 +1,80 @@
+package io.github.mukesh.deliverymanagement.inventory;
+
+import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
+import io.github.mukesh.deliverymanagement.location.Location;
+import io.github.mukesh.deliverymanagement.location.LocationService;
+import io.github.mukesh.deliverymanagement.product.Product;
+import io.github.mukesh.deliverymanagement.product.ProductService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Service
+public class InventoryService {
+
+    @Autowired
+    private InventoryPersistence inventoryPersistence;
+
+    @Autowired
+    private LocationService locationService;
+
+    @Autowired
+    private ProductService productService;
+
+    @Transactional(readOnly = true)
+    public List<Inventory> findAll() {
+        return inventoryPersistence.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public Inventory findById(Long id) {
+        return inventoryPersistence.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Inventory", id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Inventory> findByLocationId(Long locationId) {
+        return inventoryPersistence.findByLocationId(locationId);
+    }
+
+    @Transactional
+    public Inventory create(Long locationId, Long productId, BigDecimal quantityGallons) {
+        if (quantityGallons.compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Initial quantity cannot be negative");
+        }
+        Location location = locationService.findById(locationId);
+        Product product = productService.findById(productId);
+        return inventoryPersistence.save(new Inventory(location, product, quantityGallons));
+    }
+
+    @Transactional
+    public Inventory restock(Long id, BigDecimal amount) {
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Restock amount must be positive");
+        }
+        Inventory inventory = findById(id);
+        inventory.restock(amount);
+        return inventoryPersistence.save(inventory);
+    }
+
+    @Transactional
+    public Inventory consume(Long id, BigDecimal amount) {
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Consume amount must be positive");
+        }
+        Inventory inventory = findById(id);
+        if (inventory.getQuantityGallons().compareTo(amount) < 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient inventory");
+        }
+        inventory.consume(amount);
+        return inventoryPersistence.save(inventory);
+    }
+}

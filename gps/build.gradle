@@ -1,0 +1,6 @@
+dependencies {
+	implementation project(':common')
+	implementation project(':vehicle')
+	implementation project(':driver')
+	implementation project(':shift')
+}

@@ -1,0 +1,32 @@
+plugins {
+	id 'org.springframework.boot'
+}
+
+dependencies {
+	implementation project(':common')
+	implementation project(':location')
+	implementation project(':product')
+	implementation project(':user')
+	implementation project(':driver')
+	implementation project(':vehicle')
+	implementation project(':shift')
+	implementation project(':inventory')
+	implementation project(':allocation')
+	implementation project(':order')
+	implementation project(':gps')
+	implementation project(':auth')
+
+	implementation 'org.flywaydb:flyway-core'
+	implementation 'org.flywaydb:flyway-database-postgresql'
+	runtimeOnly 'org.postgresql:postgresql'
+
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:junit-jupiter'
+	testImplementation 'org.testcontainers:postgresql'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}
