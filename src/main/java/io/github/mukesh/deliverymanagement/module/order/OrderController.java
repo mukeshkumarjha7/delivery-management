@@ -1,0 +1,54 @@
+package io.github.mukesh.deliverymanagement.module.order;
+
+import io.github.mukesh.deliverymanagement.common.controller.BaseApiController;
+import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/orders")
+public class OrderController extends BaseApiController {
+
+    @Autowired
+    private OrderService orderService;
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<Order>>> findAll() {
+        return ResponseEntity.ok(ApiResponse.ok(orderService.findAll()));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<Order>> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(orderService.findById(id)));
+    }
+
+    @GetMapping("/driver/{driverId}")
+    public ResponseEntity<ApiResponse<List<Order>>> findByDriver(@PathVariable Long driverId) {
+        return ResponseEntity.ok(ApiResponse.ok(orderService.findByDriverId(driverId)));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<Order>> create(
+            @RequestParam Long driverId,
+            @RequestParam Long vehicleId,
+            @RequestBody Order order) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created(orderService.create(driverId, vehicleId, order)));
+    }
+
+    @PostMapping("/{id}/complete")
+    public ResponseEntity<ApiResponse<Order>> complete(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok("Order completed", orderService.complete(id)));
+    }
+
+}
