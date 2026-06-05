@@ -41,4 +41,10 @@ public class ProductService {
         existing.update(updated.getName(), updated.getDescription());
         return productPersistence.save(existing);
     }
+
+    @Transactional
+    public void delete(Long id) {
+        findById(id);
+        productPersistence.delete(id);
+    }
 }

@@ -2,22 +2,21 @@ package io.github.mukesh.deliverymanagement.order;
 
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
 import io.github.mukesh.deliverymanagement.common.service.BaseService;
-import io.github.mukesh.deliverymanagement.inventory.Inventory;
-import io.github.mukesh.deliverymanagement.inventory.InventoryPersistence;
-import io.github.mukesh.deliverymanagement.location.Location;
-import io.github.mukesh.deliverymanagement.location.LocationService;
+import io.github.mukesh.deliverymanagement.inventory.models.Inventory;
+import io.github.mukesh.deliverymanagement.inventory.service.InventoryService;
+import io.github.mukesh.deliverymanagement.location.models.Location;
+import io.github.mukesh.deliverymanagement.location.service.LocationService;
 import io.github.mukesh.deliverymanagement.product.Product;
-import io.github.mukesh.deliverymanagement.product.ProductPersistence;
-import io.github.mukesh.deliverymanagement.shift.Shift;
-import io.github.mukesh.deliverymanagement.shift.ShiftPersistence;
+import io.github.mukesh.deliverymanagement.product.ProductService;
+import io.github.mukesh.deliverymanagement.shift.models.Shift;
+import io.github.mukesh.deliverymanagement.shift.service.ShiftService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 
 import java.util.Comparator;
 import java.util.List;
@@ -29,16 +28,16 @@ public class OrderService extends BaseService {
     private OrderPersistence orderPersistence;
 
     @Autowired
-    private ShiftPersistence shiftPersistence;
+    private ShiftService shiftService;
 
     @Autowired
     private LocationService locationService;
 
     @Autowired
-    private ProductPersistence productPersistence;
+    private ProductService productService;
 
     @Autowired
-    private InventoryPersistence inventoryPersistence;
+    private InventoryService inventoryService;
 
     @Transactional(readOnly = true)
     public Page<Order> findAll(Pageable pageable) {
@@ -63,7 +62,7 @@ public class OrderService extends BaseService {
 
     @Transactional(readOnly = true)
     public List<DriverShiftScheduleDto> getDriverSchedule(Long driverId) {
-        return shiftPersistence.findByDriverId(driverId).stream()
+        return shiftService.findByDriverId(driverId).stream()
                 .sorted(Comparator.comparing(Shift::getShiftDate))
                 .map(shift -> DriverShiftScheduleDto.from(shift, orderPersistence.findByShiftId(shift.getId())))
                 .toList();
@@ -83,15 +82,13 @@ public class OrderService extends BaseService {
 
     @Transactional
     public Order create(Long shiftId, Long locationId, Order order) {
-        Shift shift = shiftPersistence.findById(shiftId)
-                .orElseThrow(() -> new ResourceNotFoundException("Shift", shiftId));
+        Shift shift = shiftService.findById(shiftId);
         Location location = locationService.findById(locationId);
 
         // Resolve each item's productId to a Product entity
         for (OrderItem item : order.getItems()) {
             Long productId = item.getProductId();
-            Product product = productPersistence.findById(productId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
+            Product product = productService.findById(productId);
             item.assignProduct(product);
         }
 
@@ -107,19 +104,26 @@ public class OrderService extends BaseService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only IN_PROGRESS orders can be completed");
         }
+
+        boolean hasUnrecorded = order.getItems().stream()
+                .anyMatch(item -> item.getDeliveredQuantity() == null);
+        if (hasUnrecorded) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "All items must have a delivered quantity recorded before completing");
+        }
+
         order.complete();
 
-        // Increase inventory at destination for each delivered item
+        // Increase inventory at destination — goes through InventoryService so the ledger is written
+        List<Inventory> locationInventory = inventoryService.findByLocationId(order.getLocation().getId());
         for (OrderItem item : order.getItems()) {
-            if (item.getDeliveredQuantity() == null) continue;
-            List<Inventory> inv = inventoryPersistence.findByLocationId(order.getLocation().getId());
-            inv.stream()
+            locationInventory.stream()
                     .filter(i -> i.getProduct().getId().equals(item.getProduct().getId()))
                     .findFirst()
-                    .ifPresent(i -> {
-                        i.restock(item.getDeliveredQuantity());
-                        inventoryPersistence.save(i);
-                    });
+                    .ifPresent(inv -> inventoryService.restock(
+                            inv.getId(),
+                            item.getDeliveredQuantity(),
+                            "Order #" + order.getId() + " delivery completed"));
         }
 
         return orderPersistence.save(order);
@@ -135,6 +139,12 @@ public class OrderService extends BaseService {
         }
         order.fail(reason);
         return orderPersistence.save(order);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        findById(id);
+        orderPersistence.delete(id);
     }
 
 }

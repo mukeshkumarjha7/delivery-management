@@ -1,5 +1,6 @@
 package io.github.mukesh.deliverymanagement.common.controller;
 
+import io.github.mukesh.deliverymanagement.common.UserRole;
 import io.github.mukesh.deliverymanagement.common.exception.ForbiddenException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,7 +17,7 @@ public abstract class AuthenticatedApiController extends BaseApiController {
     }
 
     protected boolean isAdmin(HttpServletRequest request) {
-        return "ADMIN".equals(currentUserRole(request));
+        return UserRole.ADMIN.name().equals(currentUserRole(request));
     }
 
     /** Throws ForbiddenException (→ HTTP 403) if the caller is not ADMIN. */

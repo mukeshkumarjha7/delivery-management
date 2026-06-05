@@ -1,7 +1,14 @@
 package io.github.mukesh.deliverymanagement.gps;
 
-import io.github.mukesh.deliverymanagement.shift.ShiftPersistence;
-import io.github.mukesh.deliverymanagement.vehicle.VehiclePersistence;
+import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
+import io.github.mukesh.deliverymanagement.gps.dto.GpsPingDto;
+import io.github.mukesh.deliverymanagement.gps.models.GpsLocation;
+import io.github.mukesh.deliverymanagement.gps.persistence.GpsLocationPersistence;
+import io.github.mukesh.deliverymanagement.gps.service.GpsBufferService;
+import io.github.mukesh.deliverymanagement.shift.models.Shift;
+import io.github.mukesh.deliverymanagement.shift.service.ShiftService;
+import io.github.mukesh.deliverymanagement.vehicle.models.Vehicle;
+import io.github.mukesh.deliverymanagement.vehicle.service.VehicleService;
 import org.quartz.DisallowConcurrentExecution;
 import org.quartz.Job;
 import org.quartz.JobExecutionContext;
@@ -31,10 +38,10 @@ public class GpsFlushJob implements Job {
     private GpsLocationPersistence gpsLocationPersistence;
 
     @Autowired
-    private VehiclePersistence vehiclePersistence;
+    private VehicleService vehicleService;
 
     @Autowired
-    private ShiftPersistence shiftPersistence;
+    private ShiftService shiftService;
 
     @Override
     @Transactional
@@ -54,18 +61,26 @@ public class GpsFlushJob implements Job {
             List<GpsPingDto> pings = gpsBufferService.drainBuffer(vehicleId);
             if (pings.isEmpty()) continue;
 
-            vehiclePersistence.findById(vehicleId).ifPresent(vehicle -> {
+            try {
+                Vehicle vehicle = vehicleService.findById(vehicleId);
                 for (GpsPingDto ping : pings) {
-                    var shift = ping.shiftId() != null
-                            ? shiftPersistence.findById(ping.shiftId()).orElse(null)
-                            : null;
+                    Shift shift = null;
+                    if (ping.shiftId() != null) {
+                        try {
+                            shift = shiftService.findById(ping.shiftId());
+                        } catch (ResourceNotFoundException e) {
+                            // shift no longer exists — persist ping without shift reference
+                        }
+                    }
                     gpsLocationPersistence.save(new GpsLocation(
                             vehicle, shift,
                             ping.latitude(), ping.longitude(),
                             ping.recordedAt() != null ? ping.recordedAt() : Instant.now()
                     ));
                 }
-            });
+            } catch (ResourceNotFoundException e) {
+                // vehicle no longer exists — discard its buffered pings
+            }
         }
     }
 }

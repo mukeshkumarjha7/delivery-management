@@ -2,9 +2,9 @@ package io.github.mukesh.deliverymanagement.auth;
 
 import io.github.mukesh.deliverymanagement.common.controller.ApiRoutes;
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
-import io.github.mukesh.deliverymanagement.user.UserCacheDto;
-import io.github.mukesh.deliverymanagement.user.UserCacheService;
-import io.github.mukesh.deliverymanagement.user.UserRole;
+import io.github.mukesh.deliverymanagement.user.dto.UserCacheDto;
+import io.github.mukesh.deliverymanagement.user.service.UserCacheService;
+import io.github.mukesh.deliverymanagement.common.UserRole;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

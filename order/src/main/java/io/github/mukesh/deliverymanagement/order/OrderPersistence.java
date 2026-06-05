@@ -19,4 +19,6 @@ public interface OrderPersistence {
     List<Order> findByStatus(OrderStatus status);
 
     Order save(Order order);
+
+    void delete(Long id);
 }

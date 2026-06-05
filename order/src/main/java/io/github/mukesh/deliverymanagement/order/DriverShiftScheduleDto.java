@@ -1,7 +1,7 @@
 package io.github.mukesh.deliverymanagement.order;
 
-import io.github.mukesh.deliverymanagement.shift.Shift;
-import io.github.mukesh.deliverymanagement.vehicle.Vehicle;
+import io.github.mukesh.deliverymanagement.shift.models.Shift;
+import io.github.mukesh.deliverymanagement.vehicle.models.Vehicle;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

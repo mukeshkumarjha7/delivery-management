@@ -137,7 +137,7 @@ Spring Data generates the implementation automatically.
 
 `AuthenticatedApiController`  ->  Any authenticated user (`/api`)
 
-`AdminApiController extends AuthenticatedApiController` and adds `/admin` prefix via `@RequestMapping("/admin")`.
+`AdminApiController extends AuthenticatedApiController` and adds `/admin` prefix via `@RequestMapping("/admin")`. It also enforces admin access on every handler via a `@ModelAttribute void validateAdmin(HttpServletRequest)` method that calls `assertAdmin(request)` — no per-method check needed.
 `AdminApiController` ->  Reserved for APIs where all exposed operations are intended for administrative users (`/api/admin`)
 
 ### Fully-admin controllers
@@ -333,6 +333,52 @@ hub/
 ### Internal vs API list methods
 - If a `findByX` result is consumed internally (e.g. `InventoryPersistence.findByLocationId` used in `OrderService`), keep the `List<>` version and add the `Page<>` version alongside.
 - Never remove a method that is called by another service — check cross-module usages with grep before changing signatures.
+
+### DELETE endpoint pattern
+Every resource exposes `DELETE /{id}` (admin-only). The full stack for delete:
+
+```java
+// Persistence interface
+void delete(Long id);
+
+// PersistenceImpl
+@Override
+public void delete(Long id) { xRepository.deleteById(id); }
+
+// Service — load first to return 404 if not found
+@Transactional
+public void delete(Long id) {
+    findById(id);           // throws ResourceNotFoundException if absent
+    xPersistence.delete(id);
+}
+
+// Controller — admin-only, returns 200 with confirmation message
+@DeleteMapping("/{id}")
+public ResponseEntity<ApiResponse<Void>> delete(HttpServletRequest request, @PathVariable Long id) {
+    assertAdmin(request);
+    xService.delete(id);
+    return ResponseEntity.ok(ApiResponse.ok("X deleted", null));
+}
+```
+
+For controllers that extend `AdminApiController` (e.g. `UserController`), omit `HttpServletRequest` and `assertAdmin` — the filter already enforces admin access on every route.
+
+---
+
+### Cross-module data access — always use the Service, never the Persistence
+When a service in module A needs data owned by module B, inject module B's **Service**, not its Persistence or Repository. Only a module's own persistence layer may be accessed directly within that module.
+
+```java
+// CORRECT — OrderService (order module) fetches a Shift via ShiftService
+@Autowired private ShiftService shiftService;
+Shift shift = shiftService.findById(shiftId);  // goes through shift module's service layer
+
+// WRONG — bypasses shift module's service layer entirely
+@Autowired private ShiftPersistence shiftPersistence;  // do NOT inject another module's persistence
+Shift shift = shiftPersistence.findById(shiftId).orElseThrow(...);
+```
+
+This keeps transaction boundaries, caching, and business rules inside the owning module.
 
 ---
 

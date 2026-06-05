@@ -14,4 +14,6 @@ public interface ProductPersistence {
     boolean existsByName(String name);
 
     Product save(Product product);
+
+    void delete(Long id);
 }

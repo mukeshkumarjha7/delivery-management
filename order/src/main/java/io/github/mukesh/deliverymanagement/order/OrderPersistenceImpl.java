@@ -43,4 +43,9 @@ public class OrderPersistenceImpl implements OrderPersistence {
     public Order save(Order order) {
         return orderRepository.save(order);
     }
+
+    @Override
+    public void delete(Long id) {
+        orderRepository.deleteById(id);
+    }
 }

@@ -32,4 +32,9 @@ public class ProductPersistenceImpl implements ProductPersistence {
     public Product save(Product product) {
         return productRepository.save(product);
     }
+
+    @Override
+    public void delete(Long id) {
+        productRepository.deleteById(id);
+    }
 }
