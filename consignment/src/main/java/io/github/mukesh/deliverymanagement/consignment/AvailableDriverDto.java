@@ -1,4 +1,4 @@
-package io.github.mukesh.deliverymanagement.route;
+package io.github.mukesh.deliverymanagement.consignment;
 
 import java.time.LocalDate;
 import java.time.LocalTime;

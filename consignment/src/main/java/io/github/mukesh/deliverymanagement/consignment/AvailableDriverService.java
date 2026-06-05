@@ -1,4 +1,4 @@
-package io.github.mukesh.deliverymanagement.route;
+package io.github.mukesh.deliverymanagement.consignment;
 
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
 import io.github.mukesh.deliverymanagement.common.util.DistanceCalculator;
@@ -36,19 +36,19 @@ public class AvailableDriverService {
     private RouteService routeService;
 
     /**
-     * Returns per-day legs with available drivers for a route.
+     * Returns the route with per-day legs and available drivers.
      *
-     * Single-day (≤500km): [{ day:1, Source→Terminal, drivers:[...] }]
-     * Multi-day  (>500km): [{ day:1, Source→Hub, drivers:[...] },
-     *                        { day:2, Hub→Terminal, drivers:[...] }]
+     * Single-day (≤500km): legs = [{ day:1, Source→Terminal, drivers:[...] }]
+     * Multi-day  (>500km): legs = [{ day:1, Source→Hub, drivers:[...] },
+     *                               { day:2, Hub→Terminal, drivers:[...] }]
      *
      * Day 2 date = startDate + 1.
      */
     @Transactional(readOnly = true)
-    public List<RouteLegDto> findForRoute(Long routeId,
-                                          LocalDate startDate,
-                                          LocalTime startTime,
-                                          LocalTime endTime) {
+    public RouteDto findForRoute(Long routeId,
+                                 LocalDate startDate,
+                                 LocalTime startTime,
+                                 LocalTime endTime) {
         Route route = routeService.findById(routeId);
 
         if (!route.isMultiDay()) {
@@ -59,11 +59,11 @@ public class AvailableDriverService {
             List<AvailableDriverDto> drivers = driversForLeg(
                     route.getSource(), route.getTerminal(), startDate, startTime, endTime);
 
-            return List.of(new RouteLegDto(
+            return RouteDto.from(route, List.of(new RouteDto.LegDto(
                     1, startDate,
                     route.getSource().getId(), route.getSource().getName(),
                     route.getTerminal().getId(), route.getTerminal().getName(),
-                    dist, drivers));
+                    dist, drivers)));
         }
 
         // Day 1: Source → Hub
@@ -81,15 +81,15 @@ public class AvailableDriverService {
         List<AvailableDriverDto> day2Drivers = driversForLeg(
                 route.getHub(), route.getTerminal(), day2, startTime, endTime);
 
-        return List.of(
-                new RouteLegDto(1, startDate,
+        return RouteDto.from(route, List.of(
+                new RouteDto.LegDto(1, startDate,
                         route.getSource().getId(), route.getSource().getName(),
                         route.getHub().getId(), route.getHub().getName(),
                         dist1, day1Drivers),
-                new RouteLegDto(2, day2,
+                new RouteDto.LegDto(2, day2,
                         route.getHub().getId(), route.getHub().getName(),
                         route.getTerminal().getId(), route.getTerminal().getName(),
-                        dist2, day2Drivers));
+                        dist2, day2Drivers)));
     }
 
     /**

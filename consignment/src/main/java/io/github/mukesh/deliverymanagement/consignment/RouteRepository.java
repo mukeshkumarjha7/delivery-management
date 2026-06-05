@@ -1,4 +1,4 @@
-package io.github.mukesh.deliverymanagement.route;
+package io.github.mukesh.deliverymanagement.consignment;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 

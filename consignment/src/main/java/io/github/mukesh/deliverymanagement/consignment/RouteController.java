@@ -1,4 +1,4 @@
-package io.github.mukesh.deliverymanagement.route;
+package io.github.mukesh.deliverymanagement.consignment;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
@@ -31,13 +31,14 @@ public class RouteController extends AuthenticatedApiController {
     private AvailableDriverService availableDriverService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Route>>> findAll() {
-        return ResponseEntity.ok(ApiResponse.ok(routeService.findAll()));
+    public ResponseEntity<ApiResponse<List<RouteDto>>> findAll() {
+        return ResponseEntity.ok(ApiResponse.ok(
+                routeService.findAll().stream().map(RouteDto::from).toList()));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<Route>> findById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(routeService.findById(id)));
+    public ResponseEntity<ApiResponse<RouteDto>> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(RouteDto.from(routeService.findById(id))));
     }
 
     /**
@@ -82,7 +83,7 @@ public class RouteController extends AuthenticatedApiController {
      *     { day:2, from:Hub,    to:Terminal,  availableDrivers:[...] } ]
      */
     @GetMapping("/{id}/drivers")
-    public ResponseEntity<ApiResponse<List<RouteLegDto>>> availableDriversForRoute(
+    public ResponseEntity<ApiResponse<RouteDto>> availableDriversForRoute(
             @PathVariable Long id,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate shiftDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime startTime,

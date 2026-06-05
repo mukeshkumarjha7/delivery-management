@@ -15,7 +15,7 @@ dependencies {
 	implementation project(':order')
 	implementation project(':gps')
 	implementation project(':auth')
-	implementation project(':route')
+	implementation project(':consignment')
 
 	implementation 'org.flywaydb:flyway-core'
 	implementation 'org.flywaydb:flyway-database-postgresql'

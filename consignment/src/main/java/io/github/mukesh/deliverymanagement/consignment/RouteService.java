@@ -1,4 +1,4 @@
-package io.github.mukesh.deliverymanagement.route;
+package io.github.mukesh.deliverymanagement.consignment;
 
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
 import io.github.mukesh.deliverymanagement.common.util.DistanceCalculator;
