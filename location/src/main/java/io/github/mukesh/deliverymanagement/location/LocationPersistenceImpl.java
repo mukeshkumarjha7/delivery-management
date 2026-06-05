@@ -1,9 +1,10 @@
 package io.github.mukesh.deliverymanagement.location;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -13,8 +14,8 @@ public class LocationPersistenceImpl implements LocationPersistence {
     private LocationRepository locationRepository;
 
     @Override
-    public List<Location> findAll() {
-        return locationRepository.findAll();
+    public Page<Location> findAll(Pageable pageable) {
+        return locationRepository.findAll(pageable);
     }
 
     @Override

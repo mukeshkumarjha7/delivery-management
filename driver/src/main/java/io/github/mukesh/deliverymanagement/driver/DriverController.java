@@ -5,8 +5,7 @@ import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
 import io.github.mukesh.deliverymanagement.common.response.PagedResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,8 +26,10 @@ public class DriverController extends AuthenticatedApiController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<Driver>>> findAll(
-            @PageableDefault(size = 10) Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(PagedResponse.of(driverService.findAll(pageable))));
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int offset) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                PagedResponse.of(driverService.findAll(PageRequest.of(pageNumber, offset)))));
     }
 
     @GetMapping("/{id}")

@@ -1,6 +1,7 @@
 package io.github.mukesh.deliverymanagement.shift;
 
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
+import io.github.mukesh.deliverymanagement.common.service.BaseService;
 import io.github.mukesh.deliverymanagement.driver.Driver;
 import io.github.mukesh.deliverymanagement.driver.DriverPersistence;
 import io.github.mukesh.deliverymanagement.vehicle.Vehicle;
@@ -11,12 +12,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 @Service
-public class ShiftService {
+public class ShiftService extends BaseService {
 
     @Autowired
     private ShiftPersistence shiftPersistence;
@@ -28,8 +32,8 @@ public class ShiftService {
     private VehiclePersistence vehiclePersistence;
 
     @Transactional(readOnly = true)
-    public List<Shift> findAll() {
-        return shiftPersistence.findAll();
+    public Page<Shift> findAll(Pageable pageable) {
+        return shiftPersistence.findAll(pageable);
     }
 
     @Transactional(readOnly = true)
@@ -96,8 +100,9 @@ public class ShiftService {
     }
 
     @Transactional
-    public Shift start(Long id) {
+    public Shift start(Long id, Long currentUserId, boolean isAdmin) {
         Shift shift = findById(id);
+        assertOwnerOrAdmin(shift.getDriver().getUser().getId(), currentUserId, isAdmin);
         if (shift.getStatus() != ShiftStatus.SCHEDULED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only SCHEDULED shifts can be started");
@@ -111,8 +116,9 @@ public class ShiftService {
     }
 
     @Transactional
-    public Shift complete(Long id) {
+    public Shift complete(Long id, Long currentUserId, boolean isAdmin) {
         Shift shift = findById(id);
+        assertOwnerOrAdmin(shift.getDriver().getUser().getId(), currentUserId, isAdmin);
         if (shift.getStatus() != ShiftStatus.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only ACTIVE shifts can be completed");
@@ -151,8 +157,9 @@ public class ShiftService {
     }
 
     @Transactional
-    public Shift cancel(Long id) {
+    public Shift cancel(Long id, Long currentUserId, boolean isAdmin) {
         Shift shift = findById(id);
+        assertOwnerOrAdmin(shift.getDriver().getUser().getId(), currentUserId, isAdmin);
         if (shift.getStatus() == ShiftStatus.COMPLETED || shift.getStatus() == ShiftStatus.CANCELLED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Cannot cancel a shift that is already COMPLETED or CANCELLED");
@@ -160,4 +167,5 @@ public class ShiftService {
         shift.cancel();
         return shiftPersistence.save(shift);
     }
+
 }

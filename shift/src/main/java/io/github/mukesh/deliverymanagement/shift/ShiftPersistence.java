@@ -1,12 +1,15 @@
 package io.github.mukesh.deliverymanagement.shift;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 public interface ShiftPersistence {
 
-    List<Shift> findAll();
+    Page<Shift> findAll(Pageable pageable);
 
     Optional<Shift> findById(Long id);
 

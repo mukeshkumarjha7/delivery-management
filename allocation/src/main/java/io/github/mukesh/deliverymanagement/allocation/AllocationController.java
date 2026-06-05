@@ -2,8 +2,10 @@ package io.github.mukesh.deliverymanagement.allocation;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import io.github.mukesh.deliverymanagement.common.response.PagedResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,8 +26,11 @@ public class AllocationController extends AuthenticatedApiController {
     private AllocationService allocationService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Allocation>>> findAll() {
-        return ResponseEntity.ok(ApiResponse.ok(allocationService.findAll()));
+    public ResponseEntity<ApiResponse<PagedResponse<Allocation>>> findAll(
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int offset) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                PagedResponse.of(allocationService.findAll(PageRequest.of(pageNumber, offset)))));
     }
 
     @GetMapping("/{id}")

@@ -1,6 +1,7 @@
 package io.github.mukesh.deliverymanagement.order;
 
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
+import io.github.mukesh.deliverymanagement.common.service.BaseService;
 import io.github.mukesh.deliverymanagement.inventory.Inventory;
 import io.github.mukesh.deliverymanagement.inventory.InventoryPersistence;
 import io.github.mukesh.deliverymanagement.location.Location;
@@ -15,10 +16,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.util.Comparator;
 import java.util.List;
 
 @Service
-public class OrderService {
+public class OrderService extends BaseService {
 
     @Autowired
     private OrderPersistence orderPersistence;
@@ -36,8 +41,8 @@ public class OrderService {
     private InventoryPersistence inventoryPersistence;
 
     @Transactional(readOnly = true)
-    public List<Order> findAll() {
-        return orderPersistence.findAll();
+    public Page<Order> findAll(Pageable pageable) {
+        return orderPersistence.findAll(pageable);
     }
 
     @Transactional(readOnly = true)
@@ -54,6 +59,26 @@ public class OrderService {
     @Transactional(readOnly = true)
     public List<Order> findByDriverId(Long driverId) {
         return orderPersistence.findByDriverId(driverId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DriverShiftScheduleDto> getDriverSchedule(Long driverId) {
+        return shiftPersistence.findByDriverId(driverId).stream()
+                .sorted(Comparator.comparing(Shift::getShiftDate))
+                .map(shift -> DriverShiftScheduleDto.from(shift, orderPersistence.findByShiftId(shift.getId())))
+                .toList();
+    }
+
+    @Transactional
+    public Order start(Long id, Long currentUserId, boolean isAdmin) {
+        Order order = findById(id);
+        assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only PENDING orders can be started");
+        }
+        order.start();
+        return orderPersistence.save(order);
     }
 
     @Transactional
@@ -75,8 +100,9 @@ public class OrderService {
     }
 
     @Transactional
-    public Order complete(Long id) {
+    public Order complete(Long id, Long currentUserId, boolean isAdmin) {
         Order order = findById(id);
+        assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
         if (order.getStatus() != OrderStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only IN_PROGRESS orders can be completed");
@@ -100,8 +126,9 @@ public class OrderService {
     }
 
     @Transactional
-    public Order fail(Long id, String reason) {
+    public Order fail(Long id, String reason, Long currentUserId, boolean isAdmin) {
         Order order = findById(id);
+        assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
         if (order.getStatus() != OrderStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only IN_PROGRESS orders can be failed");
@@ -109,4 +136,5 @@ public class OrderService {
         order.fail(reason);
         return orderPersistence.save(order);
     }
+
 }

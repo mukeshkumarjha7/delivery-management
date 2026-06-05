@@ -1,6 +1,8 @@
 package io.github.mukesh.deliverymanagement.allocation;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -13,8 +15,8 @@ public class AllocationPersistenceImpl implements AllocationPersistence {
     private AllocationRepository allocationRepository;
 
     @Override
-    public List<Allocation> findAll() {
-        return allocationRepository.findAll();
+    public Page<Allocation> findAll(Pageable pageable) {
+        return allocationRepository.findAll(pageable);
     }
 
     @Override

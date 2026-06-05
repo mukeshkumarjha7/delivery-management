@@ -2,12 +2,12 @@ package io.github.mukesh.deliverymanagement.location;
 
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.util.List;
 
 @Service
 public class LocationService {
@@ -16,8 +16,8 @@ public class LocationService {
     private LocationPersistence locationPersistence;
 
     @Transactional(readOnly = true)
-    public List<Location> findAll() {
-        return locationPersistence.findAll();
+    public Page<Location> findAll(Pageable pageable) {
+        return locationPersistence.findAll(pageable);
     }
 
     @Transactional(readOnly = true)

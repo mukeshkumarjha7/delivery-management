@@ -1,6 +1,8 @@
 package io.github.mukesh.deliverymanagement.shift;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
@@ -14,7 +16,7 @@ public class ShiftPersistenceImpl implements ShiftPersistence {
     private ShiftRepository shiftRepository;
 
     @Override
-    public List<Shift> findAll() { return shiftRepository.findAll(); }
+    public Page<Shift> findAll(Pageable pageable) { return shiftRepository.findAll(pageable); }
 
     @Override
     public Optional<Shift> findById(Long id) { return shiftRepository.findById(id); }

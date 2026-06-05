@@ -2,8 +2,10 @@ package io.github.mukesh.deliverymanagement.consignment;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import io.github.mukesh.deliverymanagement.common.response.PagedResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,9 +34,11 @@ public class RouteController extends AuthenticatedApiController {
     private AvailableDriverService availableDriverService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<RouteDto>>> findAll() {
+    public ResponseEntity<ApiResponse<PagedResponse<RouteDto>>> findAll(
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int offset) {
         return ResponseEntity.ok(ApiResponse.ok(
-                routeService.findAll().stream().map(RouteDto::from).toList()));
+                PagedResponse.of(routeService.findAll(PageRequest.of(pageNumber, offset)).map(RouteDto::from))));
     }
 
     @GetMapping("/{id}")

@@ -2,8 +2,10 @@ package io.github.mukesh.deliverymanagement.order;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import io.github.mukesh.deliverymanagement.common.response.PagedResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,8 +27,11 @@ public class OrderController extends AuthenticatedApiController {
     private OrderService orderService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Order>>> findAll() {
-        return ResponseEntity.ok(ApiResponse.ok(orderService.findAll()));
+    public ResponseEntity<ApiResponse<PagedResponse<Order>>> findAll(
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int offset) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                PagedResponse.of(orderService.findAll(PageRequest.of(pageNumber, offset)))));
     }
 
     @GetMapping("/{id}")
@@ -44,6 +49,11 @@ public class OrderController extends AuthenticatedApiController {
         return ResponseEntity.ok(ApiResponse.ok(orderService.findByDriverId(driverId)));
     }
 
+    @GetMapping("/driver/{driverId}/schedule")
+    public ResponseEntity<ApiResponse<List<DriverShiftScheduleDto>>> driverSchedule(@PathVariable Long driverId) {
+        return ResponseEntity.ok(ApiResponse.ok(orderService.getDriverSchedule(driverId)));
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<Order>> create(
             HttpServletRequest request,
@@ -57,16 +67,28 @@ public class OrderController extends AuthenticatedApiController {
 
     // driver operations — all authenticated
 
+    @PostMapping("/{id}/start")
+    public ResponseEntity<ApiResponse<Order>> start(
+            HttpServletRequest request,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok("Order started",
+                orderService.start(id, currentUserId(request), isAdmin(request))));
+    }
+
     @PostMapping("/{id}/complete")
-    public ResponseEntity<ApiResponse<Order>> complete(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok("Order completed", orderService.complete(id)));
+    public ResponseEntity<ApiResponse<Order>> complete(
+            HttpServletRequest request,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok("Order completed",
+                orderService.complete(id, currentUserId(request), isAdmin(request))));
     }
 
     @PostMapping("/{id}/fail")
     public ResponseEntity<ApiResponse<Order>> fail(
+            HttpServletRequest request,
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {
         return ResponseEntity.ok(ApiResponse.ok("Order failed",
-                orderService.fail(id, body.get("reason"))));
+                orderService.fail(id, body.get("reason"), currentUserId(request), isAdmin(request))));
     }
 }

@@ -6,12 +6,15 @@ import io.github.mukesh.deliverymanagement.location.LocationService;
 import io.github.mukesh.deliverymanagement.product.Product;
 import io.github.mukesh.deliverymanagement.product.ProductService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -23,19 +26,22 @@ public class InventoryService {
     private InventoryPersistence inventoryPersistence;
 
     @Autowired
+    private InventoryTransactionPersistence inventoryTransactionPersistence;
+
+    @Autowired
     private LocationService locationService;
 
     @Autowired
     private ProductService productService;
 
     @Transactional(readOnly = true)
-    public List<Inventory> findAll() {
-        return inventoryPersistence.findAll();
+    public Page<Inventory> findAll(Pageable pageable) {
+        return inventoryPersistence.findAll(pageable);
     }
 
     @Transactional(readOnly = true)
     public List<LocationInventorySummaryDto> getSummary() {
-        return inventoryPersistence.findAll().stream()
+        return inventoryPersistence.findAllList().stream()
                 .collect(Collectors.groupingBy(Inventory::getLocation))
                 .entrySet().stream()
                 .map(e -> LocationInventorySummaryDto.from(e.getKey(), e.getValue()))
@@ -67,17 +73,30 @@ public class InventoryService {
 
     @Transactional
     public Inventory restock(Long id, BigDecimal amount) {
+        return restock(id, amount, null);
+    }
+
+    @Transactional
+    public Inventory restock(Long id, BigDecimal amount, String note) {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Restock amount must be positive");
         }
         Inventory inventory = findById(id);
         inventory.restock(amount);
-        return inventoryPersistence.save(inventory);
+        Inventory saved = inventoryPersistence.save(inventory);
+        inventoryTransactionPersistence.save(new InventoryTransaction(
+                saved, InventoryTransactionType.RESTOCK, amount, LocalDate.now(), note));
+        return saved;
     }
 
     @Transactional
     public Inventory consume(Long id, BigDecimal amount) {
+        return consume(id, amount, null);
+    }
+
+    @Transactional
+    public Inventory consume(Long id, BigDecimal amount, String note) {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Consume amount must be positive");
@@ -87,6 +106,18 @@ public class InventoryService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient inventory");
         }
         inventory.consume(amount);
-        return inventoryPersistence.save(inventory);
+        Inventory saved = inventoryPersistence.save(inventory);
+        inventoryTransactionPersistence.save(new InventoryTransaction(
+                saved, InventoryTransactionType.DISPATCH, amount, LocalDate.now(), note));
+        return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public List<InventoryTransactionDto> getTransactions(Long inventoryId, LocalDate date) {
+        findById(inventoryId);
+        List<InventoryTransaction> txns = date != null
+                ? inventoryTransactionPersistence.findByInventoryIdAndDate(inventoryId, date)
+                : inventoryTransactionPersistence.findByInventoryId(inventoryId);
+        return txns.stream().map(InventoryTransactionDto::from).toList();
     }
 }

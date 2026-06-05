@@ -1,11 +1,14 @@
 package io.github.mukesh.deliverymanagement.allocation;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.util.List;
 import java.util.Optional;
 
 public interface AllocationPersistence {
 
-    List<Allocation> findAll();
+    Page<Allocation> findAll(Pageable pageable);
 
     Optional<Allocation> findById(Long id);
 

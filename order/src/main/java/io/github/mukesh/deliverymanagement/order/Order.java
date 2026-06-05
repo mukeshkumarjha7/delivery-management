@@ -57,6 +57,10 @@ public class Order extends BaseEntity {
         this.location = location;
     }
 
+    public void start() {
+        this.status = OrderStatus.IN_PROGRESS;
+    }
+
     public void complete() {
         this.status = OrderStatus.COMPLETED;
     }

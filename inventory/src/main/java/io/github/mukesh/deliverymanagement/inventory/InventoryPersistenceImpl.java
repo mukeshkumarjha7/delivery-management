@@ -1,6 +1,8 @@
 package io.github.mukesh.deliverymanagement.inventory;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -13,7 +15,12 @@ public class InventoryPersistenceImpl implements InventoryPersistence {
     private InventoryRepository inventoryRepository;
 
     @Override
-    public List<Inventory> findAll() {
+    public Page<Inventory> findAll(Pageable pageable) {
+        return inventoryRepository.findAll(pageable);
+    }
+
+    @Override
+    public List<Inventory> findAllList() {
         return inventoryRepository.findAll();
     }
 

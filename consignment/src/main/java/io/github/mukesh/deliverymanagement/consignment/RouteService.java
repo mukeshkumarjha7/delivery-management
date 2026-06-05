@@ -10,11 +10,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.List;
 
 @Service
 public class RouteService {
@@ -32,8 +33,8 @@ public class RouteService {
     private DriverPersistence driverPersistence;
 
     @Transactional(readOnly = true)
-    public List<Route> findAll() {
-        return routePersistence.findAll();
+    public Page<Route> findAll(Pageable pageable) {
+        return routePersistence.findAll(pageable);
     }
 
     @Transactional(readOnly = true)

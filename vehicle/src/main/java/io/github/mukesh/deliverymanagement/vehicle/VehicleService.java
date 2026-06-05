@@ -16,8 +16,8 @@ public class VehicleService {
     private VehiclePersistence vehiclePersistence;
 
     @Transactional(readOnly = true)
-    public List<Vehicle> findAll() {
-        return vehiclePersistence.findAll();
+    public Page<Vehicle> findAll(Pageable pageable) {
+        return vehiclePersistence.findAll(pageable);
     }
 
     @Transactional(readOnly = true)

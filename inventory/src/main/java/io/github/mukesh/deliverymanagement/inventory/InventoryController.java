@@ -2,8 +2,11 @@ package io.github.mukesh.deliverymanagement.inventory;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import io.github.mukesh.deliverymanagement.common.response.PagedResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -26,8 +30,11 @@ public class InventoryController extends AuthenticatedApiController {
     private InventoryService inventoryService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Inventory>>> findAll() {
-        return ResponseEntity.ok(ApiResponse.ok(inventoryService.findAll()));
+    public ResponseEntity<ApiResponse<PagedResponse<Inventory>>> findAll(
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int offset) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                PagedResponse.of(inventoryService.findAll(PageRequest.of(pageNumber, offset)))));
     }
 
     @GetMapping("/{id}")
@@ -61,17 +68,28 @@ public class InventoryController extends AuthenticatedApiController {
     public ResponseEntity<ApiResponse<Inventory>> restock(
             HttpServletRequest request,
             @PathVariable Long id,
-            @RequestBody Map<String, BigDecimal> body) {
+            @RequestBody Map<String, Object> body) {
         assertAdmin(request);
-        return ResponseEntity.ok(ApiResponse.ok(inventoryService.restock(id, body.get("amount"))));
+        BigDecimal amount = new BigDecimal(body.get("amount").toString());
+        String note = body.containsKey("note") ? body.get("note").toString() : null;
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.restock(id, amount, note)));
     }
-
-    // driver operation — all authenticated
 
     @PostMapping("/{id}/consume")
     public ResponseEntity<ApiResponse<Inventory>> consume(
+            HttpServletRequest request,
             @PathVariable Long id,
-            @RequestBody Map<String, BigDecimal> body) {
-        return ResponseEntity.ok(ApiResponse.ok(inventoryService.consume(id, body.get("amount"))));
+            @RequestBody Map<String, Object> body) {
+        assertAdmin(request);
+        BigDecimal amount = new BigDecimal(body.get("amount").toString());
+        String note = body.containsKey("note") ? body.get("note").toString() : null;
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.consume(id, amount, note)));
+    }
+
+    @GetMapping("/{id}/transactions")
+    public ResponseEntity<ApiResponse<List<InventoryTransactionDto>>> transactions(
+            @PathVariable Long id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.getTransactions(id, date)));
     }
 }

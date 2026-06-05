@@ -2,8 +2,10 @@ package io.github.mukesh.deliverymanagement.shift;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import io.github.mukesh.deliverymanagement.common.response.PagedResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,8 +26,11 @@ public class ShiftController extends AuthenticatedApiController {
     private ShiftService shiftService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Shift>>> findAll() {
-        return ResponseEntity.ok(ApiResponse.ok(shiftService.findAll()));
+    public ResponseEntity<ApiResponse<PagedResponse<Shift>>> findAll(
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int offset) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                PagedResponse.of(shiftService.findAll(PageRequest.of(pageNumber, offset)))));
     }
 
     @GetMapping("/{id}")
@@ -67,20 +72,26 @@ public class ShiftController extends AuthenticatedApiController {
                 .body(ApiResponse.created(shiftService.populateMonthlyShifts(populateRequest)));
     }
 
-    // driver operations — all authenticated
+    // driver operations — assigned driver or admin only
 
     @PostMapping("/{id}/start")
-    public ResponseEntity<ApiResponse<Shift>> start(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(shiftService.start(id)));
+    public ResponseEntity<ApiResponse<Shift>> start(
+            HttpServletRequest request,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(shiftService.start(id, currentUserId(request), isAdmin(request))));
     }
 
     @PostMapping("/{id}/complete")
-    public ResponseEntity<ApiResponse<Shift>> complete(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(shiftService.complete(id)));
+    public ResponseEntity<ApiResponse<Shift>> complete(
+            HttpServletRequest request,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(shiftService.complete(id, currentUserId(request), isAdmin(request))));
     }
 
     @PostMapping("/{id}/cancel")
-    public ResponseEntity<ApiResponse<Shift>> cancel(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(shiftService.cancel(id)));
+    public ResponseEntity<ApiResponse<Shift>> cancel(
+            HttpServletRequest request,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(shiftService.cancel(id, currentUserId(request), isAdmin(request))));
     }
 }
