@@ -40,6 +40,11 @@ public class InventoryController extends AuthenticatedApiController {
         return ResponseEntity.ok(ApiResponse.ok(inventoryService.findByLocationId(locationId)));
     }
 
+    @GetMapping("/summary")
+    public ResponseEntity<ApiResponse<List<LocationInventorySummaryDto>>> summary() {
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.getSummary()));
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<Inventory>> create(
             HttpServletRequest request,

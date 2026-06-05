@@ -4,12 +4,12 @@ import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundExce
 import io.github.mukesh.deliverymanagement.user.User;
 import io.github.mukesh.deliverymanagement.user.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.util.List;
 
 @Service
 public class DriverService {
@@ -21,8 +21,8 @@ public class DriverService {
     private UserService userService;
 
     @Transactional(readOnly = true)
-    public List<Driver> findAll() {
-        return driverPersistence.findAll();
+    public Page<Driver> findAll(Pageable pageable) {
+        return driverPersistence.findAll(pageable);
     }
 
     @Transactional(readOnly = true)

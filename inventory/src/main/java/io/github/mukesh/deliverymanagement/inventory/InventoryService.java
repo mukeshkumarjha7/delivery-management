@@ -12,7 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class InventoryService {
@@ -29,6 +31,16 @@ public class InventoryService {
     @Transactional(readOnly = true)
     public List<Inventory> findAll() {
         return inventoryPersistence.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<LocationInventorySummaryDto> getSummary() {
+        return inventoryPersistence.findAll().stream()
+                .collect(Collectors.groupingBy(Inventory::getLocation))
+                .entrySet().stream()
+                .map(e -> LocationInventorySummaryDto.from(e.getKey(), e.getValue()))
+                .sorted(Comparator.comparing(LocationInventorySummaryDto::locationName))
+                .toList();
     }
 
     @Transactional(readOnly = true)

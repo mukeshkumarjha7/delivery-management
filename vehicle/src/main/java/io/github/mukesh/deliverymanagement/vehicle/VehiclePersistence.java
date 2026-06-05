@@ -1,11 +1,13 @@
 package io.github.mukesh.deliverymanagement.vehicle;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.util.Optional;
 
 public interface VehiclePersistence {
 
-    List<Vehicle> findAll();
+    Page<Vehicle> findAll(Pageable pageable);
 
     Optional<Vehicle> findById(Long id);
 

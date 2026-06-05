@@ -26,6 +26,7 @@ public class GpsLocationService {
     @Transactional(readOnly = true)
     public List<FleetStatusDto> getFleetStatus() {
         return shiftPersistence.findByStatus(ShiftStatus.ACTIVE).stream()
+                .filter(shift -> shift.getVehicle() != null)
                 .map(shift -> {
                     Optional<GpsPingDto> pos = gpsBufferService.getCurrentPosition(
                             shift.getVehicle().getId());

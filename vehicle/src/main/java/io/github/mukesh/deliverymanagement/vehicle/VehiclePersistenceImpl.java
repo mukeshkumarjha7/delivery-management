@@ -1,9 +1,10 @@
 package io.github.mukesh.deliverymanagement.vehicle;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -13,8 +14,8 @@ public class VehiclePersistenceImpl implements VehiclePersistence {
     private VehicleRepository vehicleRepository;
 
     @Override
-    public List<Vehicle> findAll() {
-        return vehicleRepository.findAll();
+    public Page<Vehicle> findAll(Pageable pageable) {
+        return vehicleRepository.findAll(pageable);
     }
 
     @Override

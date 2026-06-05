@@ -1,11 +1,13 @@
 package io.github.mukesh.deliverymanagement.driver;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.util.Optional;
 
 public interface DriverPersistence {
 
-    List<Driver> findAll();
+    Page<Driver> findAll(Pageable pageable);
 
     Optional<Driver> findById(Long id);
 
