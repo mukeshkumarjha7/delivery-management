@@ -2,6 +2,7 @@ package io.github.mukesh.deliverymanagement.product;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,13 +34,20 @@ public class ProductController extends AuthenticatedApiController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Product>> create(@RequestBody Product product) {
+    public ResponseEntity<ApiResponse<Product>> create(
+            HttpServletRequest request,
+            @RequestBody Product product) {
+        assertAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(productService.create(product)));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<Product>> update(@PathVariable Long id, @RequestBody Product product) {
+    public ResponseEntity<ApiResponse<Product>> update(
+            HttpServletRequest request,
+            @PathVariable Long id,
+            @RequestBody Product product) {
+        assertAdmin(request);
         return ResponseEntity.ok(ApiResponse.ok("Product updated", productService.update(id, product)));
     }
 }

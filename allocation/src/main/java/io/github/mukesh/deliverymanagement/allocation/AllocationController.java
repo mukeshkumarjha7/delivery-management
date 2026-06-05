@@ -2,6 +2,7 @@ package io.github.mukesh.deliverymanagement.allocation;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -38,14 +39,16 @@ public class AllocationController extends AuthenticatedApiController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Allocation>> create(
-            @RequestParam Long shiftId,
-            @RequestParam Long inventoryId,
-            @RequestBody Allocation allocation) {
+    public ResponseEntity<ApiResponse<Allocation>> create(HttpServletRequest request,
+                                                        @RequestParam Long shiftId,
+                                                        @RequestParam Long inventoryId,
+                                                        @RequestBody Allocation allocation) {
+        assertAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(allocationService.create(shiftId, inventoryId, allocation)));
     }
 
+    // driver operations — all authenticated
     @PostMapping("/{id}/load")
     public ResponseEntity<ApiResponse<Allocation>> markLoaded(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok("Allocation marked as loaded", allocationService.markLoaded(id)));

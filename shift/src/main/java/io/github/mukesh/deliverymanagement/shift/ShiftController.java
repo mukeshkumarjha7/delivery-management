@@ -2,6 +2,7 @@ package io.github.mukesh.deliverymanagement.shift;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,22 +38,36 @@ public class ShiftController extends AuthenticatedApiController {
         return ResponseEntity.ok(ApiResponse.ok(shiftService.findByDriverId(driverId)));
     }
 
-    /** vehicleId is optional — vehicle can be allocated later via POST /{id}/vehicle */
     @PostMapping
     public ResponseEntity<ApiResponse<Shift>> create(
+            HttpServletRequest request,
             @RequestParam Long driverId,
             @RequestParam(required = false) Long vehicleId,
             @RequestBody Shift shift) {
+        assertAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(shiftService.create(driverId, vehicleId, shift)));
     }
 
     @PostMapping("/{id}/vehicle")
     public ResponseEntity<ApiResponse<Shift>> allocateVehicle(
+            HttpServletRequest request,
             @PathVariable Long id,
             @RequestParam Long vehicleId) {
+        assertAdmin(request);
         return ResponseEntity.ok(ApiResponse.ok("Vehicle allocated", shiftService.allocateVehicle(id, vehicleId)));
     }
+
+    @PostMapping("/populate")
+    public ResponseEntity<ApiResponse<List<Shift>>> populate(
+            HttpServletRequest request,
+            @RequestBody ShiftPopulateRequest populateRequest) {
+        assertAdmin(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created(shiftService.populateMonthlyShifts(populateRequest)));
+    }
+
+    // driver operations — all authenticated
 
     @PostMapping("/{id}/start")
     public ResponseEntity<ApiResponse<Shift>> start(@PathVariable Long id) {
@@ -67,28 +82,5 @@ public class ShiftController extends AuthenticatedApiController {
     @PostMapping("/{id}/cancel")
     public ResponseEntity<ApiResponse<Shift>> cancel(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok(shiftService.cancel(id)));
-    }
-
-    /**
-     * POST /api/shifts/populate
-     * Auto-populates working-day shifts for a driver for a given month.
-     *
-     * Body:
-     * {
-     *   "driverId": 1,
-     *   "year": 2024,
-     *   "month": 6,
-     *   "offDays": ["THURSDAY", "FRIDAY"],   // optional, defaults to THU + FRI
-     *   "startTime": "08:00",                // optional, defaults to 08:00
-     *   "endTime":   "16:00"                 // optional, defaults to 16:00
-     * }
-     *
-     * Skips days that already have a shift for this driver.
-     * Returns all newly created shifts.
-     */
-    @PostMapping("/populate")
-    public ResponseEntity<ApiResponse<List<Shift>>> populate(@RequestBody ShiftPopulateRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created(shiftService.populateMonthlyShifts(request)));
     }
 }

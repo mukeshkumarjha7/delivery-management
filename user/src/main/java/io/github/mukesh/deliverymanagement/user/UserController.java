@@ -1,6 +1,6 @@
 package io.github.mukesh.deliverymanagement.user;
 
-import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
+import io.github.mukesh.deliverymanagement.common.controller.AdminApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -17,7 +17,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/users")
-public class UserController extends AuthenticatedApiController {
+public class UserController extends AdminApiController {
 
     @Autowired
     private UserService userService;

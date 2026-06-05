@@ -2,6 +2,7 @@ package io.github.mukesh.deliverymanagement.location;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,13 +34,20 @@ public class LocationController extends AuthenticatedApiController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Location>> create(@RequestBody Location location) {
+    public ResponseEntity<ApiResponse<Location>> create(
+            HttpServletRequest request,
+            @RequestBody Location location) {
+        assertAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(locationService.create(location)));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<Location>> update(@PathVariable Long id, @RequestBody Location location) {
+    public ResponseEntity<ApiResponse<Location>> update(
+            HttpServletRequest request,
+            @PathVariable Long id,
+            @RequestBody Location location) {
+        assertAdmin(request);
         return ResponseEntity.ok(ApiResponse.ok("Location updated", locationService.update(id, location)));
     }
 }

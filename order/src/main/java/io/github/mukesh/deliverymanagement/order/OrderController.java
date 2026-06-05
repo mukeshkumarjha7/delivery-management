@@ -2,6 +2,7 @@ package io.github.mukesh.deliverymanagement.order;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -45,12 +46,16 @@ public class OrderController extends AuthenticatedApiController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<Order>> create(
+            HttpServletRequest request,
             @RequestParam Long shiftId,
             @RequestParam Long locationId,
             @RequestBody Order order) {
+        assertAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(orderService.create(shiftId, locationId, order)));
     }
+
+    // driver operations — all authenticated
 
     @PostMapping("/{id}/complete")
     public ResponseEntity<ApiResponse<Order>> complete(@PathVariable Long id) {

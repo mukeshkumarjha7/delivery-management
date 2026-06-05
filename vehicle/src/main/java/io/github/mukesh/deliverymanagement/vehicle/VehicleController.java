@@ -2,6 +2,7 @@ package io.github.mukesh.deliverymanagement.vehicle;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,13 +34,20 @@ public class VehicleController extends AuthenticatedApiController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Vehicle>> create(@RequestBody Vehicle vehicle) {
+    public ResponseEntity<ApiResponse<Vehicle>> create(
+            HttpServletRequest request,
+            @RequestBody Vehicle vehicle) {
+        assertAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(vehicleService.create(vehicle)));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<Vehicle>> update(@PathVariable Long id, @RequestBody Vehicle vehicle) {
+    public ResponseEntity<ApiResponse<Vehicle>> update(
+            HttpServletRequest request,
+            @PathVariable Long id,
+            @RequestBody Vehicle vehicle) {
+        assertAdmin(request);
         return ResponseEntity.ok(ApiResponse.ok("Vehicle updated", vehicleService.update(id, vehicle)));
     }
 }

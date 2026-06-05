@@ -2,6 +2,7 @@ package io.github.mukesh.deliverymanagement.inventory;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,9 +42,11 @@ public class InventoryController extends AuthenticatedApiController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<Inventory>> create(
+            HttpServletRequest request,
             @RequestParam Long locationId,
             @RequestParam Long productId,
             @RequestBody Map<String, BigDecimal> body) {
+        assertAdmin(request);
         BigDecimal quantity = body.getOrDefault("quantityGallons", BigDecimal.ZERO);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(inventoryService.create(locationId, productId, quantity)));
@@ -51,10 +54,14 @@ public class InventoryController extends AuthenticatedApiController {
 
     @PostMapping("/{id}/restock")
     public ResponseEntity<ApiResponse<Inventory>> restock(
+            HttpServletRequest request,
             @PathVariable Long id,
             @RequestBody Map<String, BigDecimal> body) {
+        assertAdmin(request);
         return ResponseEntity.ok(ApiResponse.ok(inventoryService.restock(id, body.get("amount"))));
     }
+
+    // driver operation — all authenticated
 
     @PostMapping("/{id}/consume")
     public ResponseEntity<ApiResponse<Inventory>> consume(

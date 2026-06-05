@@ -2,6 +2,7 @@ package io.github.mukesh.deliverymanagement.driver;
 
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,14 +36,20 @@ public class DriverController extends AuthenticatedApiController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<Driver>> create(
+            HttpServletRequest request,
             @RequestParam Long userId,
             @RequestBody Driver driver) {
+        assertAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(driverService.create(driver, userId)));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<Driver>> update(@PathVariable Long id, @RequestBody Driver driver) {
+    public ResponseEntity<ApiResponse<Driver>> update(
+            HttpServletRequest request,
+            @PathVariable Long id,
+            @RequestBody Driver driver) {
+        assertAdmin(request);
         return ResponseEntity.ok(ApiResponse.ok("Driver updated", driverService.update(id, driver)));
     }
 }
