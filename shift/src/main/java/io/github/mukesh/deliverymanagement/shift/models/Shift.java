@@ -86,4 +86,8 @@ public class Shift extends BaseEntity {
     public LocalTime getStartTime() { return startTime; }
     public LocalTime getEndTime() { return endTime; }
     public ShiftStatus getStatus() { return status; }
+
+    public Long getDriverId() { return driver != null ? driver.getId() : null; }
+    public Long getVehicleId() { return vehicle != null ? vehicle.getId() : null; }
+    public Long getDriverHubLocationId() { return driver != null ? driver.getHubLocationId() : null; }
 }

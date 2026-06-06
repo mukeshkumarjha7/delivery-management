@@ -33,6 +33,9 @@ public class Driver extends BaseEntity {
     @JoinColumn(name = "user_id")
     private User user;
 
+    @Column(name = "hub_location_id")
+    private Long hubLocationId;
+
     protected Driver() {}
 
     @JsonCreator
@@ -50,10 +53,18 @@ public class Driver extends BaseEntity {
         this.user = user;
     }
 
+    public void assignHub(Long hubLocationId) {
+        this.hubLocationId = hubLocationId;
+    }
+
     public void update(String name, String phone, DriverStatus status) {
         this.name = name;
         this.phone = phone;
         this.status = status;
+    }
+
+    public void updateLicense(String licenseNumber) {
+        this.licenseNumber = licenseNumber;
     }
 
     public String getName() { return name; }
@@ -61,4 +72,5 @@ public class Driver extends BaseEntity {
     public String getPhone() { return phone; }
     public DriverStatus getStatus() { return status; }
     public User getUser() { return user; }
+    public Long getHubLocationId() { return hubLocationId; }
 }

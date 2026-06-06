@@ -54,9 +54,30 @@ public class AllocationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Cannot allocate to a shift that is COMPLETED or CANCELLED");
         }
+        Long vehicleId = shift.getVehicleId();
+        if (vehicleId != null &&
+                allocationPersistence.existsActiveAllocationForVehicle(
+                        vehicleId, shift.getShiftDate(), shiftId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Vehicle is already allocated to another shift on this date");
+        }
+        Long driverId = shift.getDriverId();
+        if (driverId != null &&
+                allocationPersistence.existsActiveAllocationForDriver(
+                        driverId, shift.getShiftDate(), shiftId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Driver is already allocated to another shift on this date");
+        }
         Inventory inventory = inventoryService.consume(inventoryId, allocation.getAllocatedQuantity());
         allocation.assignTo(shift, inventory);
         return allocationPersistence.save(allocation);
+    }
+
+    public Shift findPreferredShift(List<Shift> candidates, Long destinationLocationId) {
+        return candidates.stream()
+                .filter(s -> destinationLocationId.equals(s.getDriverHubLocationId()))
+                .findFirst()
+                .orElseGet(() -> candidates.isEmpty() ? null : candidates.get(0));
     }
 
     @Transactional

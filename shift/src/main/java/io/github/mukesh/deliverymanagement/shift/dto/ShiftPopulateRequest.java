@@ -7,9 +7,12 @@ import java.util.List;
 /**
  * Request body for bulk-populating monthly shifts.
  *
- * offDays: any 2 days of the week the driver does not work (e.g. THURSDAY, FRIDAY).
- *          Defaults to THURSDAY + FRIDAY if omitted.
- * startTime / endTime: shift window. Defaults to 08:00–16:00 if omitted.
+ * offDays:        any 2 days of the week the driver does not work (e.g. THURSDAY, FRIDAY).
+ *                 Defaults to THURSDAY + FRIDAY if omitted.
+ * startTime / endTime: base shift window. Defaults to 08:00–16:00 if omitted.
+ * constantShift:  when true, every working day in the month gets the same shift time.
+ *                 When false (default), the shift window shifts forward by 2 hours each week
+ *                 (week 1 = base, week 2 = base+2h, week 3 = base+4h, …).
  */
 public record ShiftPopulateRequest(
         Long driverId,
@@ -17,7 +20,8 @@ public record ShiftPopulateRequest(
         int month,
         List<DayOfWeek> offDays,
         LocalTime startTime,
-        LocalTime endTime
+        LocalTime endTime,
+        Boolean constantShift
 ) {
     private static final List<DayOfWeek> DEFAULT_OFF_DAYS =
             List.of(DayOfWeek.THURSDAY, DayOfWeek.FRIDAY);
@@ -34,5 +38,10 @@ public record ShiftPopulateRequest(
 
     public LocalTime resolvedEndTime() {
         return endTime != null ? endTime : DEFAULT_END;
+    }
+
+    /** Returns true only when the caller explicitly passed constantShift=true. */
+    public boolean isConstantShift() {
+        return Boolean.TRUE.equals(constantShift);
     }
 }

@@ -2,7 +2,7 @@ package io.github.mukesh.deliverymanagement.inventory.models;
 
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
 import io.github.mukesh.deliverymanagement.location.models.Location;
-import io.github.mukesh.deliverymanagement.product.Product;
+import io.github.mukesh.deliverymanagement.product.models.Product;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

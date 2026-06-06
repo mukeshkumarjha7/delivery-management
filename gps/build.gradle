@@ -4,4 +4,5 @@ dependencies {
 	implementation project(':driver')
 	implementation project(':shift')
 	implementation 'org.springframework.boot:spring-boot-starter-quartz'
+	testImplementation project(':user')
 }

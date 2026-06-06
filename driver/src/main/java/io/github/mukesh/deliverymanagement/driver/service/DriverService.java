@@ -47,6 +47,14 @@ public class DriverService {
     @Transactional
     public Driver update(Long id, Driver updated) {
         Driver existing = findById(id);
+        String newLicense = updated.getLicenseNumber();
+        if (!newLicense.equals(existing.getLicenseNumber())) {
+            if (driverPersistence.existsByLicenseNumber(newLicense)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Driver with license number " + newLicense + " already exists");
+            }
+            existing.updateLicense(newLicense);
+        }
         existing.update(updated.getName(), updated.getPhone(), updated.getStatus());
         return driverPersistence.save(existing);
     }

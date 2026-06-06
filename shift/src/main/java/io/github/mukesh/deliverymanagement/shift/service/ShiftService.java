@@ -4,6 +4,7 @@ import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundExce
 import io.github.mukesh.deliverymanagement.common.service.BaseService;
 import io.github.mukesh.deliverymanagement.common.service.ShiftCompletionPolicy;
 import io.github.mukesh.deliverymanagement.driver.models.Driver;
+import java.time.DayOfWeek;
 import io.github.mukesh.deliverymanagement.driver.service.DriverService;
 import io.github.mukesh.deliverymanagement.shift.models.Shift;
 import io.github.mukesh.deliverymanagement.shift.dto.ShiftPopulateRequest;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -143,6 +145,11 @@ public class ShiftService extends BaseService {
      */
     @Transactional
     public List<Shift> populateMonthlyShifts(ShiftPopulateRequest req) {
+        List<DayOfWeek> offDays = req.resolvedOffDays();
+        if (offDays.size() != 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Exactly 2 off days per week are required; got " + offDays.size());
+        }
         Driver driver = driverService.findById(req.driverId());
 
         LocalDate firstDay = LocalDate.of(req.year(), req.month(), 1);
@@ -153,7 +160,20 @@ public class ShiftService extends BaseService {
             if (req.resolvedOffDays().contains(date.getDayOfWeek())) continue;
             if (shiftPersistence.shiftExistsForDriverOnDate(driver.getId(), date)) continue;
 
-            Shift shift = new Shift(date, req.resolvedStartTime(), req.resolvedEndTime());
+            LocalTime shiftStart;
+            LocalTime shiftEnd;
+            if (req.isConstantShift()) {
+                shiftStart = req.resolvedStartTime();
+                shiftEnd   = req.resolvedEndTime();
+            } else {
+                // Each 7-day block shifts the window forward by 2 hours:
+                // week 0 (days 1-7) → +0h, week 1 (days 8-14) → +2h, etc.
+                long weekOffset = ((date.getDayOfMonth() - 1) / 7) * 2L;
+                shiftStart = req.resolvedStartTime().plusHours(weekOffset);
+                shiftEnd   = req.resolvedEndTime().plusHours(weekOffset);
+            }
+
+            Shift shift = new Shift(date, shiftStart, shiftEnd);
             shift.assignDriver(driver);
             created.add(shiftPersistence.save(shift));
         }

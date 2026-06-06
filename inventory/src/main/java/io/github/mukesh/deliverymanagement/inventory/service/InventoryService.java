@@ -10,8 +10,8 @@ import io.github.mukesh.deliverymanagement.inventory.persistence.InventoryPersis
 import io.github.mukesh.deliverymanagement.inventory.persistence.InventoryTransactionPersistence;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.location.service.LocationService;
-import io.github.mukesh.deliverymanagement.product.Product;
-import io.github.mukesh.deliverymanagement.product.ProductService;
+import io.github.mukesh.deliverymanagement.product.models.Product;
+import io.github.mukesh.deliverymanagement.product.service.ProductService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

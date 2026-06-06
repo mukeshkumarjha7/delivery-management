@@ -1,0 +1,53 @@
+package io.github.mukesh.deliverymanagement.order.persistence;
+
+import io.github.mukesh.deliverymanagement.order.models.Order;
+import io.github.mukesh.deliverymanagement.order.models.OrderStatus;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public class OrderPersistenceImpl implements OrderPersistence {
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Override
+    public Page<Order> findAll(Pageable pageable) {
+        return orderRepository.findAll(pageable);
+    }
+
+    @Override
+    public Optional<Order> findById(Long id) {
+        return orderRepository.findById(id);
+    }
+
+    @Override
+    public List<Order> findByShiftId(Long shiftId) {
+        return orderRepository.findByShiftId(shiftId);
+    }
+
+    @Override
+    public List<Order> findByDriverId(Long driverId) {
+        return orderRepository.findByShift_DriverId(driverId);
+    }
+
+    @Override
+    public List<Order> findByStatus(OrderStatus status) {
+        return orderRepository.findByStatus(status);
+    }
+
+    @Override
+    public Order save(Order order) {
+        return orderRepository.save(order);
+    }
+
+    @Override
+    public void delete(Long id) {
+        orderRepository.deleteById(id);
+    }
+}
