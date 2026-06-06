@@ -6,7 +6,9 @@ import io.github.mukesh.deliverymanagement.inventory.models.Inventory;
 import io.github.mukesh.deliverymanagement.inventory.service.InventoryService;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.location.service.LocationService;
+import io.github.mukesh.deliverymanagement.order.dto.CoLoadOpportunity;
 import io.github.mukesh.deliverymanagement.order.dto.DriverShiftScheduleDto;
+import io.github.mukesh.deliverymanagement.order.dto.VehicleAssignment;
 import io.github.mukesh.deliverymanagement.order.models.OrderStatus;
 import io.github.mukesh.deliverymanagement.order.models.Order;
 import io.github.mukesh.deliverymanagement.order.models.OrderItem;
@@ -23,6 +25,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -156,6 +160,57 @@ public class OrderService extends BaseService {
         }
         order.fail(reason);
         return orderPersistence.save(order);
+    }
+
+    /**
+     * Plans how to distribute a single product's quantity across vehicles.
+     *
+     * Strategy (in priority order):
+     *   1. Fill co-load candidates first — vehicles already en route to the same
+     *      destination carrying the same product, with spare capacity remaining.
+     *      This maximises utilisation of in-flight vehicles.
+     *   2. Use fresh shifts (each must have a vehicle assigned) for whatever
+     *      quantity remains after co-loading.
+     *
+     * Callers are responsible for pre-computing coLoadCandidates (e.g. by querying
+     * active orders to the same destination+product and computing remainingCapacity
+     * = vehicleCapacity − alreadyAllocated).
+     *
+     * Throws 400 if the combined vehicle capacity is not enough to cover requestedQuantity.
+     */
+    public List<VehicleAssignment> planVehicleAssignments(
+            BigDecimal requestedQuantity,
+            List<CoLoadOpportunity> coLoadCandidates,
+            List<Shift> freshShifts) {
+
+        List<VehicleAssignment> assignments = new ArrayList<>();
+        BigDecimal remaining = requestedQuantity;
+
+        // Step 1: co-load — fill existing in-route vehicles before touching fresh ones
+        for (CoLoadOpportunity opp : coLoadCandidates) {
+            if (remaining.compareTo(BigDecimal.ZERO) <= 0) break;
+            BigDecimal toLoad = remaining.min(opp.remainingCapacity());
+            if (toLoad.compareTo(BigDecimal.ZERO) > 0) {
+                assignments.add(new VehicleAssignment(opp.shiftId(), toLoad));
+                remaining = remaining.subtract(toLoad);
+            }
+        }
+
+        // Step 2: fresh vehicles — each may carry up to its own capacity
+        for (Shift shift : freshShifts) {
+            if (remaining.compareTo(BigDecimal.ZERO) <= 0) break;
+            BigDecimal capacity = shift.getVehicle().getCapacity();
+            BigDecimal toLoad = remaining.min(capacity);
+            assignments.add(new VehicleAssignment(shift.getId(), toLoad));
+            remaining = remaining.subtract(toLoad);
+        }
+
+        if (remaining.compareTo(BigDecimal.ZERO) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Insufficient vehicles available; still unassigned: " + remaining);
+        }
+
+        return assignments;
     }
 
     @Transactional

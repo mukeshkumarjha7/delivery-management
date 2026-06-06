@@ -9,6 +9,8 @@ import io.github.mukesh.deliverymanagement.inventory.service.InventoryService;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.location.models.LocationType;
 import io.github.mukesh.deliverymanagement.location.service.LocationService;
+import io.github.mukesh.deliverymanagement.order.dto.CoLoadOpportunity;
+import io.github.mukesh.deliverymanagement.order.dto.VehicleAssignment;
 import io.github.mukesh.deliverymanagement.order.models.Order;
 import io.github.mukesh.deliverymanagement.order.models.OrderItem;
 import io.github.mukesh.deliverymanagement.order.models.OrderStatus;
@@ -18,6 +20,7 @@ import io.github.mukesh.deliverymanagement.product.service.ProductService;
 import io.github.mukesh.deliverymanagement.shift.models.Shift;
 import io.github.mukesh.deliverymanagement.shift.service.ShiftService;
 import io.github.mukesh.deliverymanagement.user.models.User;
+import io.github.mukesh.deliverymanagement.vehicle.models.Vehicle;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -437,5 +440,116 @@ class OrderServiceTest {
 
         assertThatThrownBy(() -> orderService.delete(99L))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // ─── planVehicleAssignments helpers ───────────────────────────────────────
+
+    /** Creates a Shift with a vehicle of the given capacity — ready for fresh assignment. */
+    private Shift makeShiftWithVehicle(Long shiftId, Long driverId, BigDecimal vehicleCapacity) {
+        Driver driver = makeDriver(driverId, makeUser(driverId));
+        Vehicle vehicle = new Vehicle("MH-" + String.format("%02d", shiftId), "Tanker", vehicleCapacity);
+        ReflectionTestUtils.setField(vehicle, "id", shiftId * 100);
+
+        Shift shift = new Shift(LocalDate.now(), LocalTime.of(8, 0), LocalTime.of(16, 0));
+        ReflectionTestUtils.setField(shift, "id", shiftId);
+        shift.assignDriver(driver);
+        shift.assignVehicle(vehicle);
+        return shift;
+    }
+
+    // ─── planVehicleAssignments — scenario 1: multi-vehicle split ─────────────
+
+    @Test
+    void planVehicleAssignments_quantityFitsOneVehicle_singleAssignment() {
+        // 800L requested, vehicle capacity 1000L → one vehicle suffices
+        Shift fresh = makeShiftWithVehicle(1L, 1L, new BigDecimal("1000"));
+
+        List<VehicleAssignment> result = orderService.planVehicleAssignments(
+                new BigDecimal("800"), List.of(), List.of(fresh));
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).shiftId()).isEqualTo(1L);
+        assertThat(result.get(0).quantity()).isEqualByComparingTo("800");
+    }
+
+    @Test
+    void planVehicleAssignments_exceedsOneVehicle_splitsAcrossTwo() {
+        // 1800L requested, two vehicles of 1000L each → [1000, 800]
+        // Arjun Sharma drives first tanker, Rahul Gupta drives second
+        Shift arjunShift = makeShiftWithVehicle(1L, 1L, new BigDecimal("1000"));
+        Shift rahulShift = makeShiftWithVehicle(2L, 2L, new BigDecimal("1000"));
+
+        List<VehicleAssignment> result = orderService.planVehicleAssignments(
+                new BigDecimal("1800"), List.of(), List.of(arjunShift, rahulShift));
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(0).shiftId()).isEqualTo(1L);
+        assertThat(result.get(0).quantity()).isEqualByComparingTo("1000");
+        assertThat(result.get(1).shiftId()).isEqualTo(2L);
+        assertThat(result.get(1).quantity()).isEqualByComparingTo("800");
+    }
+
+    @Test
+    void planVehicleAssignments_needs3Vehicles_eachCarriesItsShare() {
+        // 2200L across three 1000L tankers → [1000, 1000, 200]
+        Shift arjun  = makeShiftWithVehicle(1L, 1L, new BigDecimal("1000"));
+        Shift rahul  = makeShiftWithVehicle(2L, 2L, new BigDecimal("1000"));
+        Shift vikram = makeShiftWithVehicle(3L, 3L, new BigDecimal("1000"));
+
+        List<VehicleAssignment> result = orderService.planVehicleAssignments(
+                new BigDecimal("2200"), List.of(), List.of(arjun, rahul, vikram));
+
+        assertThat(result).hasSize(3);
+        assertThat(result.get(0).quantity()).isEqualByComparingTo("1000");
+        assertThat(result.get(1).quantity()).isEqualByComparingTo("1000");
+        assertThat(result.get(2).quantity()).isEqualByComparingTo("200");
+    }
+
+    @Test
+    void planVehicleAssignments_insufficientVehicles_throws400() {
+        // Only 1000L of vehicle capacity available, but 2000L ordered
+        Shift arjun = makeShiftWithVehicle(1L, 1L, new BigDecimal("1000"));
+
+        assertThatThrownBy(() -> orderService.planVehicleAssignments(
+                new BigDecimal("2000"), List.of(), List.of(arjun)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Insufficient vehicles");
+    }
+
+    // ─── planVehicleAssignments — scenario 2: co-loading optimisation ─────────
+
+    @Test
+    void planVehicleAssignments_coLoadFillsVehicle_noFreshVehicleNeeded() {
+        // driver1 already delivering petrol Mumbai→Nashik; vehicle capacity 1000L,
+        // 500L already loaded → 500L remaining.
+        // New order2: 300L petrol Mumbai→Nashik → fits entirely in driver1's vehicle.
+        CoLoadOpportunity driver1Vehicle = new CoLoadOpportunity(10L, new BigDecimal("500"));
+
+        List<VehicleAssignment> result = orderService.planVehicleAssignments(
+                new BigDecimal("300"), List.of(driver1Vehicle), List.of());
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).shiftId()).isEqualTo(10L);
+        assertThat(result.get(0).quantity()).isEqualByComparingTo("300");
+    }
+
+    @Test
+    void planVehicleAssignments_coLoadMaximisesUtilisation_remainderGoesToFreshVehicle() {
+        // driver1: 500L remaining on in-flight vehicle (capacity 1000, already has 500L).
+        // New order2: 1100L → fill driver1's vehicle to capacity (500L) first,
+        // then assign the remaining 600L to a fresh vehicle.
+        CoLoadOpportunity driver1Vehicle = new CoLoadOpportunity(10L, new BigDecimal("500"));
+        Shift freshShift = makeShiftWithVehicle(20L, 2L, new BigDecimal("1000"));
+
+        List<VehicleAssignment> result = orderService.planVehicleAssignments(
+                new BigDecimal("1100"), List.of(driver1Vehicle), List.of(freshShift));
+
+        assertThat(result).hasSize(2);
+        // co-load vehicle gets filled to its limit first
+        assertThat(result.get(0).shiftId()).isEqualTo(10L);
+        assertThat(result.get(0).quantity()).isEqualByComparingTo("500");
+        // remainder flows to the fresh vehicle
+        assertThat(result.get(1).shiftId()).isEqualTo(20L);
+        assertThat(result.get(1).quantity()).isEqualByComparingTo("600");
     }
 }
