@@ -10,7 +10,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     List<Order> findByShiftId(Long shiftId);
 
+    List<Order> findByShiftIdIn(List<Long> shiftIds);
+
     List<Order> findByShift_DriverId(Long driverId);
 
     List<Order> findByStatus(OrderStatus status);
+
+    List<Order> findByRequestedDate(java.time.LocalDate requestedDate);
+
+    boolean existsByShift_DriverIdAndStatus(Long driverId, OrderStatus status);
 }

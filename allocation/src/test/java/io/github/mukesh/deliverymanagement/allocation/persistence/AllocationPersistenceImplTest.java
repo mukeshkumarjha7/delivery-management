@@ -64,34 +64,18 @@ class AllocationPersistenceImplTest {
     }
 
     @Test
-    void existsActiveAllocationForVehicle_true_delegatesToRepository() {
-        LocalDate date = LocalDate.of(2026, 6, 6);
-        List<AllocationStatus> active = List.of(AllocationStatus.PENDING, AllocationStatus.LOADED);
-        when(allocationRepository.countActiveForVehicle(5L, date, active, 1L)).thenReturn(1L);
-        assertThat(impl.existsActiveAllocationForVehicle(5L, date, 1L)).isTrue();
-    }
-
-    @Test
-    void existsActiveAllocationForVehicle_false_delegatesToRepository() {
-        LocalDate date = LocalDate.of(2026, 6, 6);
-        List<AllocationStatus> active = List.of(AllocationStatus.PENDING, AllocationStatus.LOADED);
-        when(allocationRepository.countActiveForVehicle(5L, date, active, 1L)).thenReturn(0L);
-        assertThat(impl.existsActiveAllocationForVehicle(5L, date, 1L)).isFalse();
-    }
-
-    @Test
-    void existsActiveAllocationForDriver_true_delegatesToRepository() {
+    void hasConflictingAllocationOnDate_true_delegatesToRepository() {
         LocalDate date = LocalDate.of(2026, 6, 6);
         List<AllocationStatus> active = List.of(AllocationStatus.PENDING, AllocationStatus.LOADED);
         when(allocationRepository.countActiveForDriver(9L, date, active, 2L)).thenReturn(2L);
-        assertThat(impl.existsActiveAllocationForDriver(9L, date, 2L)).isTrue();
+        assertThat(impl.hasConflictingAllocationOnDate(9L, date, 2L)).isTrue();
     }
 
     @Test
-    void existsActiveAllocationForDriver_false_delegatesToRepository() {
+    void hasConflictingAllocationOnDate_false_delegatesToRepository() {
         LocalDate date = LocalDate.of(2026, 6, 6);
         List<AllocationStatus> active = List.of(AllocationStatus.PENDING, AllocationStatus.LOADED);
         when(allocationRepository.countActiveForDriver(9L, date, active, 2L)).thenReturn(0L);
-        assertThat(impl.existsActiveAllocationForDriver(9L, date, 2L)).isFalse();
+        assertThat(impl.hasConflictingAllocationOnDate(9L, date, 2L)).isFalse();
     }
 }

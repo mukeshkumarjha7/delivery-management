@@ -1,0 +1,2537 @@
+openapi: 3.0.3
+info:
+  title: Delivery Management API
+  description: |
+    Fleet and delivery management system for petroleum logistics.
+
+    ## Authentication
+    All `/api/**` endpoints require the `X-User-Id` header (obtained from `POST /signin`).
+    Admin-only endpoints additionally require the caller to have role `ADMIN`.
+    Unauthenticated endpoints (`/signin`, `/signout`) do **not** require the header.
+
+    ## Response envelope
+    Every response is wrapped in one of:
+    - **Single resource**: `{ "success": true, "message": "Success", "data": { … } }`
+    - **Paginated list**: `{ "success": true, "message": "Success", "data": { "content": […], "totalElements": N, "totalPages": N, "page": 0, "size": 10 } }`
+    - **Error**: `{ "success": false, "message": "Error description" }`
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: Auth
+    description: Sign-in / sign-out (unauthenticated)
+  - name: Users
+    description: User management (admin only)
+  - name: Drivers
+    description: Driver profiles
+  - name: Vehicles
+    description: Vehicle fleet
+  - name: Locations
+    description: Hubs, terminals, and source depots
+  - name: Products
+    description: Product catalogue (e.g. petrol, diesel)
+  - name: Shifts
+    description: Driver shift scheduling
+  - name: Inventory
+    description: Per-location product stock
+  - name: Allocations
+    description: Inventory allocated to a shift
+  - name: Orders
+    description: Delivery orders attached to a shift
+  - name: Routes
+    description: Routes and driver availability
+  - name: Fleet
+    description: Real-time fleet position (reads from Redis, no DB hit)
+  - name: Tracking
+    description: Vehicle location tracking (Redis buffer + Quartz flush)
+
+# ─── Reusable components ──────────────────────────────────────────────────────
+components:
+  parameters:
+    pageNumber:
+      name: pageNumber
+      in: query
+      schema:
+        type: integer
+        default: 0
+      description: Zero-based page index
+    offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        default: 10
+      description: Page size
+
+  schemas:
+    # ── envelope ──
+    ApiResponseVoid:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string, example: "Success" }
+        data:    { nullable: true }
+
+    # ── auth ──
+    SignInRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:    { type: string, format: email, example: "admin@example.com" }
+        password: { type: string, example: "secret123" }
+
+    SignInResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string, example: "Success" }
+        data:
+          type: object
+          properties:
+            X-User-Id: { type: string, example: "1" }
+            role:       { type: string, enum: [ADMIN, DRIVER], example: "ADMIN" }
+
+    # ── user ──
+    User:
+      type: object
+      properties:
+        id:        { type: integer, format: int64, example: 1 }
+        email:     { type: string, format: email, example: "driver@example.com" }
+        role:      { type: string, enum: [ADMIN, DRIVER] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateUserRequest:
+      type: object
+      required: [email, password, role]
+      properties:
+        email:    { type: string, format: email, example: "driver@example.com" }
+        password: { type: string, example: "pass123" }
+        role:     { type: string, enum: [ADMIN, DRIVER], example: "DRIVER" }
+
+    UpdatePasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, example: "newpass456" }
+
+    # ── driver ──
+    Driver:
+      type: object
+      properties:
+        id:            { type: integer, format: int64, example: 1 }
+        name:          { type: string, example: "Ravi Kumar" }
+        licenseNumber: { type: string, example: "MH-0012345" }
+        phone:         { type: string, example: "+91-9876543210" }
+        status:        { type: string, enum: [ACTIVE, INACTIVE] }
+        hubLocationId: { type: integer, format: int64, nullable: true, example: 3 }
+        createdAt:     { type: string, format: date-time }
+        updatedAt:     { type: string, format: date-time }
+
+    CreateDriverRequest:
+      type: object
+      required: [name, licenseNumber]
+      properties:
+        name:          { type: string, example: "Ravi Kumar" }
+        licenseNumber: { type: string, example: "MH-0012345" }
+        phone:         { type: string, example: "+91-9876543210" }
+
+    UpdateDriverRequest:
+      type: object
+      required: [name, phone, status]
+      properties:
+        name:   { type: string, example: "Ravi Kumar" }
+        phone:  { type: string, example: "+91-9876543210" }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+
+    # ── vehicle ──
+    Vehicle:
+      type: object
+      properties:
+        id:          { type: integer, format: int64, example: 1 }
+        plateNumber: { type: string, example: "MH-12-AB-1234" }
+        model:       { type: string, example: "Tata LPT 2518" }
+        capacity:    { type: number, format: double, example: 10000 }
+        status:      { type: string, enum: [AVAILABLE, IN_USE, MAINTENANCE] }
+        createdAt:   { type: string, format: date-time }
+        updatedAt:   { type: string, format: date-time }
+
+    CreateVehicleRequest:
+      type: object
+      required: [plateNumber, model, capacity]
+      properties:
+        plateNumber: { type: string, example: "MH-12-AB-1234" }
+        model:       { type: string, example: "Tata LPT 2518" }
+        capacity:    { type: number, format: double, example: 10000 }
+
+    UpdateVehicleRequest:
+      type: object
+      required: [model, capacity, status]
+      properties:
+        model:    { type: string, example: "Tata LPT 2518" }
+        capacity: { type: number, format: double, example: 10000 }
+        status:   { type: string, enum: [AVAILABLE, IN_USE, MAINTENANCE] }
+
+    # ── location ──
+    Location:
+      type: object
+      properties:
+        id:        { type: integer, format: int64, example: 1 }
+        name:      { type: string, example: "Mumbai Terminal" }
+        address:   { type: string, example: "Plot 5, JNPT Road, Mumbai" }
+        type:      { type: string, enum: [SOURCE, HUB, TERMINAL] }
+        latitude:  { type: number, format: double, example: 19.0760 }
+        longitude: { type: number, format: double, example: 72.8777 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateLocationRequest:
+      type: object
+      required: [name, type]
+      properties:
+        name:      { type: string, example: "Mumbai Terminal" }
+        address:   { type: string, example: "Plot 5, JNPT Road, Mumbai" }
+        type:      { type: string, enum: [SOURCE, HUB, TERMINAL] }
+        latitude:  { type: number, format: double, example: 19.0760 }
+        longitude: { type: number, format: double, example: 72.8777 }
+
+    UpdateLocationRequest:
+      type: object
+      required: [name]
+      properties:
+        name:      { type: string, example: "Mumbai Terminal" }
+        address:   { type: string, example: "Plot 5, JNPT Road, Mumbai" }
+        latitude:  { type: number, format: double, example: 19.0760 }
+        longitude: { type: number, format: double, example: 72.8777 }
+
+    # ── product ──
+    Product:
+      type: object
+      properties:
+        id:          { type: integer, format: int64, example: 1 }
+        name:        { type: string, example: "Petrol" }
+        description: { type: string, example: "High-octane unleaded petrol" }
+        createdAt:   { type: string, format: date-time }
+        updatedAt:   { type: string, format: date-time }
+
+    CreateProductRequest:
+      type: object
+      required: [name]
+      properties:
+        name:        { type: string, example: "Petrol" }
+        description: { type: string, example: "High-octane unleaded petrol" }
+
+    # ── shift ──
+    Shift:
+      type: object
+      properties:
+        id:        { type: integer, format: int64, example: 1 }
+        shiftDate: { type: string, format: date, example: "2024-06-10" }
+        startTime: { type: string, format: time, example: "08:00:00" }
+        endTime:   { type: string, format: time, example: "16:00:00" }
+        status:    { type: string, enum: [SCHEDULED, ACTIVE, COMPLETED, CANCELLED] }
+        driver:
+          $ref: '#/components/schemas/Driver'
+        vehicle:
+          $ref: '#/components/schemas/Vehicle'
+          nullable: true
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateShiftRequest:
+      type: object
+      required: [shiftDate, startTime, endTime]
+      properties:
+        shiftDate: { type: string, format: date, example: "2024-06-10" }
+        startTime: { type: string, format: time, example: "08:00:00" }
+        endTime:   { type: string, format: time, example: "16:00:00" }
+
+    ShiftPopulateRequest:
+      type: object
+      required: [driverId, year, month]
+      properties:
+        driverId:      { type: integer, format: int64, example: 1 }
+        year:          { type: integer, example: 2024 }
+        month:         { type: integer, minimum: 1, maximum: 12, example: 6 }
+        offDays:
+          type: array
+          items:
+            type: string
+            enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+          description: Exactly 2 days off per week. Defaults to [THURSDAY, FRIDAY]
+          example: [THURSDAY, FRIDAY]
+        startTime:
+          type: string
+          format: time
+          example: "08:00:00"
+          description: Base shift start. Defaults to 08:00
+        endTime:
+          type: string
+          format: time
+          example: "16:00:00"
+          description: Base shift end. Defaults to 16:00
+        constantShift:
+          type: boolean
+          default: false
+          description: When false, shift window advances +2h each week
+
+    # ── inventory ──
+    Inventory:
+      type: object
+      properties:
+        id:             { type: integer, format: int64, example: 1 }
+        location:       { $ref: '#/components/schemas/Location' }
+        product:        { $ref: '#/components/schemas/Product' }
+        quantityGallons: { type: number, format: double, example: 50000 }
+        createdAt:      { type: string, format: date-time }
+        updatedAt:      { type: string, format: date-time }
+
+    InventoryTransactionDto:
+      type: object
+      properties:
+        id:        { type: integer, format: int64 }
+        type:      { type: string, enum: [RESTOCK, CONSUME, ALLOCATE, RETURN] }
+        amount:    { type: number, format: double, example: 5000 }
+        note:      { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    LocationInventorySummaryDto:
+      type: object
+      properties:
+        locationId:   { type: integer, format: int64 }
+        locationName: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productId:       { type: integer, format: int64 }
+              productName:     { type: string }
+              quantityGallons: { type: number, format: double }
+
+    # ── allocation ──
+    Allocation:
+      type: object
+      properties:
+        id:                { type: integer, format: int64, example: 1 }
+        shift:             { $ref: '#/components/schemas/Shift' }
+        inventory:         { $ref: '#/components/schemas/Inventory' }
+        allocatedQuantity: { type: number, format: double, example: 8000 }
+        status:            { type: string, enum: [PENDING, LOADED, RETURNED] }
+        createdAt:         { type: string, format: date-time }
+        updatedAt:         { type: string, format: date-time }
+
+    CreateAllocationRequest:
+      type: object
+      required: [allocatedQuantity]
+      properties:
+        allocatedQuantity: { type: number, format: double, example: 8000 }
+
+    # ── order ──
+    OrderItem:
+      type: object
+      properties:
+        id:               { type: integer, format: int64 }
+        productId:        { type: integer, format: int64, example: 1 }
+        assignedQuantity: { type: number, format: double, example: 3000 }
+        deliveredQuantity:
+          type: number
+          format: double
+          nullable: true
+          example: 3000
+
+    Order:
+      type: object
+      properties:
+        id:            { type: integer, format: int64, example: 1 }
+        shift:         { $ref: '#/components/schemas/Shift' }
+        location:      { $ref: '#/components/schemas/Location' }
+        status:        { type: string, enum: [PENDING, IN_PROGRESS, COMPLETED, FAILED] }
+        failureReason: { type: string, nullable: true }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItem' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateOrderRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [productId, assignedQuantity]
+            properties:
+              productId:        { type: integer, format: int64, example: 1 }
+              assignedQuantity: { type: number, format: double, example: 3000 }
+
+    DriverShiftScheduleDto:
+      type: object
+      properties:
+        shiftId:   { type: integer, format: int64 }
+        shiftDate: { type: string, format: date }
+        startTime: { type: string, format: time }
+        endTime:   { type: string, format: time }
+        status:    { type: string, enum: [SCHEDULED, ACTIVE, COMPLETED, CANCELLED] }
+        vehicle:
+          nullable: true
+          type: object
+          properties:
+            vehicleId:   { type: integer, format: int64 }
+            plateNumber: { type: string }
+            model:       { type: string }
+            capacity:    { type: number, format: double }
+        orders:
+          type: array
+          items:
+            type: object
+            properties:
+              orderId:         { type: integer, format: int64 }
+              status:          { type: string }
+              locationId:      { type: integer, format: int64 }
+              locationName:    { type: string }
+              locationAddress: { type: string }
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    productId:         { type: integer, format: int64 }
+                    productName:       { type: string }
+                    assignedQuantity:  { type: number, format: double }
+                    deliveredQuantity: { type: number, format: double, nullable: true }
+
+    # ── route ──
+    AvailableDriverDto:
+      type: object
+      properties:
+        driverId:          { type: integer, format: int64 }
+        name:              { type: string }
+        phone:             { type: string }
+        shiftId:           { type: integer, format: int64, nullable: true }
+        shiftDate:         { type: string, format: date, nullable: true }
+        shiftStartTime:    { type: string, format: time, nullable: true }
+        shiftEndTime:      { type: string, format: time, nullable: true }
+        distanceFromHubKm: { type: number, format: double }
+
+    RouteDto:
+      type: object
+      properties:
+        id:           { type: integer, format: int64, example: 1 }
+        name:         { type: string, example: "Mumbai–Nashik–Nagpur" }
+        sourceId:     { type: integer, format: int64, example: 1 }
+        sourceName:   { type: string, example: "Mumbai Terminal" }
+        hubId:        { type: integer, format: int64, example: 2 }
+        hubName:      { type: string, example: "Nashik Hub" }
+        terminalId:   { type: integer, format: int64, example: 3 }
+        terminalName: { type: string, example: "Nagpur Terminal" }
+        distanceKm:   { type: number, format: double, example: 842.5 }
+        multiDay:     { type: boolean, example: true }
+        status:       { type: string, enum: [ACTIVE, INACTIVE] }
+        legs:
+          type: array
+          items:
+            type: object
+            properties:
+              day:              { type: integer, example: 1 }
+              date:             { type: string, format: date }
+              fromLocationId:   { type: integer, format: int64 }
+              fromLocationName: { type: string }
+              toLocationId:     { type: integer, format: int64 }
+              toLocationName:   { type: string }
+              legDistanceKm:    { type: number, format: double }
+              availableDrivers:
+                type: array
+                items: { $ref: '#/components/schemas/AvailableDriverDto' }
+
+    CreateRouteRequest:
+      type: object
+      required: [name, sourceId, hubId, terminalId]
+      properties:
+        name:       { type: string, example: "Mumbai–Nashik–Nagpur" }
+        sourceId:   { type: integer, format: int64, example: 1 }
+        hubId:      { type: integer, format: int64, example: 2 }
+        terminalId: { type: integer, format: int64, example: 3 }
+
+    DriverAssignment:
+      type: object
+      properties:
+        id:         { type: integer, format: int64 }
+        locationId: { type: integer, format: int64 }
+        driverId:   { type: integer, format: int64 }
+        createdAt:  { type: string, format: date-time }
+
+    # ── tracking ──
+    TrackingPingRequest:
+      type: object
+      required: [vehicleId, shiftId, latitude, longitude]
+      properties:
+        vehicleId:  { type: integer, format: int64, example: 5 }
+        shiftId:    { type: integer, format: int64, example: 12 }
+        latitude:   { type: number, format: double, example: 19.9975 }
+        longitude:  { type: number, format: double, example: 73.7898 }
+        recordedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Defaults to server time if omitted
+
+    # ── fleet ──
+    DriverLocationDto:
+      type: object
+      properties:
+        driverId:      { type: integer, format: int64 }
+        driverName:    { type: string }
+        shiftId:       { type: integer, format: int64 }
+        source:        { type: string, enum: [GPS, IN_TRANSIT, DELIVERED, LAST_TRIP, HUB, UNKNOWN],
+                         description: "How position was resolved" }
+        latitude:      { type: number, format: double, nullable: true }
+        longitude:     { type: number, format: double, nullable: true }
+        vehicleId:     { type: integer, format: int64, nullable: true }
+        vehiclePlate:  { type: string, nullable: true }
+        tripId:        { type: integer, format: int64, nullable: true }
+        orderId:       { type: integer, format: int64, nullable: true }
+        locationName:  { type: string, nullable: true }
+        gpsRecordedAt: { type: string, format: date-time, nullable: true }
+
+    # ── order dispatch ──
+    OrderCreateRequest:
+      type: object
+      required: [sourceName, destinationName, requestedDate, requestedStartTime, requestedEndTime, items]
+      properties:
+        sourceName:         { type: string, example: "Mumbai Terminal" }
+        destinationName:    { type: string, example: "Nashik Hub" }
+        requestedDate:      { type: string, format: date, example: "2026-06-10" }
+        requestedStartTime: { type: string, format: time, example: "07:00" }
+        requestedEndTime:   { type: string, format: time, example: "17:00" }
+        items:
+          type: array
+          items:
+            type: object
+            required: [productId, assignedQuantity]
+            properties:
+              productId:        { type: integer, format: int64, example: 1 }
+              assignedQuantity: { type: number, format: double, example: 5000 }
+
+    DispatchResultDto:
+      type: object
+      properties:
+        routeId:   { type: integer, format: int64 }
+        routeName: { type: string }
+        multiDay:  { type: boolean }
+        legs:
+          type: array
+          items:
+            type: object
+            properties:
+              day:          { type: integer }
+              date:         { type: string, format: date }
+              fromLocation: { type: string }
+              toLocation:   { type: string }
+              trips:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    tripId:      { type: integer, format: int64 }
+                    shiftId:     { type: integer, format: int64 }
+                    driverId:    { type: integer, format: int64 }
+                    driverName:  { type: string }
+                    vehicleId:   { type: integer, format: int64 }
+                    vehiclePlate:{ type: string }
+                    productId:   { type: integer, format: int64 }
+                    quantity:    { type: number, format: double }
+
+    OrderLocationDto:
+      type: object
+      properties:
+        orderId:     { type: integer, format: int64 }
+        tripId:      { type: integer, format: int64, nullable: true }
+        driverId:    { type: integer, format: int64, nullable: true }
+        driverName:  { type: string, nullable: true }
+        source:      { type: string, enum: [GPS, IN_TRANSIT, DELIVERED, UNKNOWN] }
+        latitude:    { type: number, format: double, nullable: true }
+        longitude:   { type: number, format: double, nullable: true }
+        vehiclePlate:{ type: string, nullable: true }
+        locationName:{ type: string, nullable: true }
+        gpsRecordedAt: { type: string, format: date-time, nullable: true }
+
+# ─── Paths ────────────────────────────────────────────────────────────────────
+paths:
+
+  # ════════ AUTH ════════
+  /signin:
+    post:
+      tags: [Auth]
+      summary: Sign in and obtain X-User-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignInRequest' }
+            example:
+              email: "admin@example.com"
+              password: "secret123"
+      responses:
+        '200':
+          description: Successful sign-in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignInResponse' }
+              example:
+                success: true
+                message: "Success"
+                data:
+                  X-User-Id: "1"
+                  role: "ADMIN"
+        '400':
+          description: Missing email or password
+          content:
+            application/json:
+              example:
+                success: false
+                message: "email and password are required"
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              example:
+                success: false
+                message: "Invalid email or password"
+
+  /signout:
+    post:
+      tags: [Auth]
+      summary: Sign out (stub — stateless)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Signed out successfully"
+                data: null
+
+  # ════════ USERS (admin only) ════════
+  /api/admin/users:
+    get:
+      tags: [Users]
+      summary: List all users (paginated)
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      security:
+        - UserIdHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      email: "admin@example.com"
+                      role: "ADMIN"
+                  totalElements: 1
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Users]
+      summary: Create a new user
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUserRequest' }
+            example:
+              email: "driver@example.com"
+              password: "pass123"
+              role: "DRIVER"
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  id: 2
+                  email: "driver@example.com"
+                  role: "DRIVER"
+        '409':
+          description: Email already in use
+
+  /api/admin/users/{id}:
+    get:
+      tags: [Users]
+      summary: Get user by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  id: 2
+                  email: "driver@example.com"
+                  role: "DRIVER"
+        '404':
+          description: User not found
+    delete:
+      tags: [Users]
+      summary: Delete user
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              example:
+                success: true
+                message: "User deleted"
+                data: null
+        '404':
+          description: User not found
+
+  # ════════ DRIVERS ════════
+  /api/drivers:
+    get:
+      tags: [Drivers]
+      summary: List all drivers (paginated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      name: "Ravi Kumar"
+                      licenseNumber: "MH-0012345"
+                      phone: "+91-9876543210"
+                      status: "ACTIVE"
+                      hubLocationId: 3
+                  totalElements: 1
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Drivers]
+      summary: Create a driver (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+          description: ID of the User account to link to this driver
+        - name: hubLocationId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: ID of the hub location this driver is assigned to
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDriverRequest' }
+            example:
+              name: "Ravi Kumar"
+              licenseNumber: "MH-0012345"
+              phone: "+91-9876543210"
+      responses:
+        '201':
+          description: Driver created
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  id: 1
+                  name: "Ravi Kumar"
+                  licenseNumber: "MH-0012345"
+                  phone: "+91-9876543210"
+                  status: "ACTIVE"
+                  hubLocationId: 3
+
+  /api/drivers/{id}:
+    get:
+      tags: [Drivers]
+      summary: Get driver by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Driver not found
+    put:
+      tags: [Drivers]
+      summary: Update driver (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateDriverRequest' }
+            example:
+              name: "Ravi Kumar"
+              phone: "+91-9876543210"
+              status: "ACTIVE"
+      responses:
+        '200':
+          description: Updated
+        '404':
+          description: Driver not found
+    delete:
+      tags: [Drivers]
+      summary: Delete driver (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Driver deleted"
+                data: null
+        '404':
+          description: Driver not found
+
+  # ════════ VEHICLES ════════
+  /api/vehicles:
+    get:
+      tags: [Vehicles]
+      summary: List all vehicles (paginated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      plateNumber: "MH-12-AB-1234"
+                      model: "Tata LPT 2518"
+                      capacity: 10000
+                      status: "AVAILABLE"
+                  totalElements: 1
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Vehicles]
+      summary: Create a vehicle (admin only)
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateVehicleRequest' }
+            example:
+              plateNumber: "MH-12-AB-1234"
+              model: "Tata LPT 2518"
+              capacity: 10000
+      responses:
+        '201':
+          description: Vehicle created
+
+  /api/vehicles/{id}:
+    get:
+      tags: [Vehicles]
+      summary: Get vehicle by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Vehicle not found
+    put:
+      tags: [Vehicles]
+      summary: Update vehicle (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateVehicleRequest' }
+            example:
+              model: "Tata LPT 2518"
+              capacity: 10000
+              status: "AVAILABLE"
+      responses:
+        '200':
+          description: Updated
+        '404':
+          description: Vehicle not found
+    delete:
+      tags: [Vehicles]
+      summary: Delete vehicle (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Vehicle deleted"
+                data: null
+
+  # ════════ LOCATIONS ════════
+  /api/locations:
+    get:
+      tags: [Locations]
+      summary: List all locations (paginated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      name: "Mumbai Terminal"
+                      address: "Plot 5, JNPT Road, Mumbai"
+                      type: "SOURCE"
+                      latitude: 19.0760
+                      longitude: 72.8777
+                  totalElements: 3
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Locations]
+      summary: Create a location (admin only)
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLocationRequest' }
+            example:
+              name: "Mumbai Terminal"
+              address: "Plot 5, JNPT Road, Mumbai"
+              type: "SOURCE"
+              latitude: 19.0760
+              longitude: 72.8777
+      responses:
+        '201':
+          description: Location created
+
+  /api/locations/{id}:
+    get:
+      tags: [Locations]
+      summary: Get location by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Location not found
+    put:
+      tags: [Locations]
+      summary: Update location (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateLocationRequest' }
+            example:
+              name: "Mumbai Terminal"
+              address: "Plot 5, JNPT Road, Mumbai"
+              latitude: 19.0760
+              longitude: 72.8777
+      responses:
+        '200':
+          description: Updated
+        '404':
+          description: Location not found
+    delete:
+      tags: [Locations]
+      summary: Delete location (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Location deleted"
+                data: null
+
+  # ════════ PRODUCTS ════════
+  /api/products:
+    get:
+      tags: [Products]
+      summary: List all products (paginated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      name: "Petrol"
+                      description: "High-octane unleaded petrol"
+                  totalElements: 2
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Products]
+      summary: Create a product (admin only)
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProductRequest' }
+            example:
+              name: "Petrol"
+              description: "High-octane unleaded petrol"
+      responses:
+        '201':
+          description: Product created
+
+  /api/products/{id}:
+    get:
+      tags: [Products]
+      summary: Get product by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Product not found
+    put:
+      tags: [Products]
+      summary: Update product (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProductRequest' }
+            example:
+              name: "Petrol"
+              description: "High-octane unleaded petrol"
+      responses:
+        '200':
+          description: Updated
+        '404':
+          description: Product not found
+    delete:
+      tags: [Products]
+      summary: Delete product (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Product deleted"
+                data: null
+
+  # ════════ SHIFTS ════════
+  /api/shifts:
+    get:
+      tags: [Shifts]
+      summary: List all shifts (paginated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      shiftDate: "2024-06-10"
+                      startTime: "08:00:00"
+                      endTime: "16:00:00"
+                      status: "SCHEDULED"
+                      driver:
+                        id: 1
+                        name: "Ravi Kumar"
+                      vehicle: null
+                  totalElements: 1
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Shifts]
+      summary: Create a shift (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: driverId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: vehicleId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: Optional — can be assigned at dispatch time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateShiftRequest' }
+            example:
+              shiftDate: "2024-06-10"
+              startTime: "08:00:00"
+              endTime: "16:00:00"
+      responses:
+        '201':
+          description: Shift created
+        '409':
+          description: Driver already has an active shift, or vehicle already booked on that date
+
+  /api/shifts/populate:
+    post:
+      tags: [Shifts]
+      summary: Bulk-create monthly shifts for a driver (admin only)
+      description: |
+        Generates one shift per working day in the given month.
+        Working day = any day not in `offDays` (default: THURSDAY, FRIDAY).
+        Days that already have a shift for this driver are silently skipped.
+        When `constantShift` is false, the shift window advances +2h each 7-day block.
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShiftPopulateRequest' }
+            example:
+              driverId: 1
+              year: 2024
+              month: 6
+              offDays: [THURSDAY, FRIDAY]
+              startTime: "08:00:00"
+              endTime: "16:00:00"
+              constantShift: false
+      responses:
+        '201':
+          description: List of newly created shifts
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  - id: 10
+                    shiftDate: "2024-06-01"
+                    startTime: "08:00:00"
+                    endTime: "16:00:00"
+                    status: "SCHEDULED"
+
+  /api/shifts/{id}:
+    get:
+      tags: [Shifts]
+      summary: Get shift by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Shift not found
+    delete:
+      tags: [Shifts]
+      summary: Delete shift (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Shift deleted"
+                data: null
+
+  /api/shifts/date:
+    get:
+      tags: [Shifts]
+      summary: List all shifts on a specific date (flat list)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2026-06-10"
+      responses:
+        '200':
+          description: OK
+
+  /api/shifts/driver/{driverId}:
+    get:
+      tags: [Shifts]
+      summary: Get shifts for a driver (all, by date, or by year/month)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: driverId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: date
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: Filter to a specific date
+        - name: year
+          in: query
+          required: false
+          schema: { type: integer }
+          description: Filter by year (use with month)
+        - name: month
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 12 }
+          description: Filter by month (1–12, use with year)
+      responses:
+        '200':
+          description: OK
+
+  /api/shifts/{id}/start:
+    post:
+      tags: [Shifts]
+      summary: Start a shift (assigned driver or admin)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Shift started (status → ACTIVE)
+        '400':
+          description: Shift is not SCHEDULED or has no vehicle
+        '403':
+          description: Not the assigned driver or admin
+
+  /api/shifts/{id}/complete:
+    post:
+      tags: [Shifts]
+      summary: Complete a shift (assigned driver or admin)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Shift completed (status → COMPLETED)
+        '400':
+          description: Shift is not ACTIVE
+
+  /api/shifts/{id}/cancel:
+    post:
+      tags: [Shifts]
+      summary: Cancel a shift (assigned driver or admin)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Shift cancelled (status → CANCELLED)
+        '400':
+          description: Shift is already COMPLETED or CANCELLED
+
+  # ════════ INVENTORY ════════
+  /api/inventory:
+    get:
+      tags: [Inventory]
+      summary: List all inventory records (paginated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      location:
+                        id: 1
+                        name: "Mumbai Terminal"
+                      product:
+                        id: 1
+                        name: "Petrol"
+                      quantityGallons: 50000
+                  totalElements: 1
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Inventory]
+      summary: Create inventory record (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: locationId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: productId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quantityGallons: { type: number, format: double, example: 50000 }
+            example:
+              quantityGallons: 50000
+      responses:
+        '201':
+          description: Inventory record created
+
+  /api/inventory/summary:
+    get:
+      tags: [Inventory]
+      summary: Inventory summary grouped by location
+      security:
+        - UserIdHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  - locationId: 1
+                    locationName: "Mumbai Terminal"
+                    items:
+                      - productId: 1
+                        productName: "Petrol"
+                        quantityGallons: 50000
+                      - productId: 2
+                        productName: "Diesel"
+                        quantityGallons: 30000
+
+  /api/inventory/location/{locationId}:
+    get:
+      tags: [Inventory]
+      summary: Get all inventory for a location
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: locationId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+
+  /api/inventory/{id}:
+    get:
+      tags: [Inventory]
+      summary: Get inventory record by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Inventory not found
+    delete:
+      tags: [Inventory]
+      summary: Delete inventory record (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+
+  /api/inventory/{id}/restock:
+    post:
+      tags: [Inventory]
+      summary: Restock inventory (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: number, format: double, example: 10000 }
+                note:   { type: string, nullable: true, example: "Weekly refill" }
+            example:
+              amount: 10000
+              note: "Weekly refill"
+      responses:
+        '200':
+          description: Restocked — returns updated inventory
+
+  /api/inventory/{id}/consume:
+    post:
+      tags: [Inventory]
+      summary: Manually consume inventory (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: number, format: double, example: 2000 }
+                note:   { type: string, nullable: true, example: "Testing" }
+            example:
+              amount: 2000
+              note: "Testing"
+      responses:
+        '200':
+          description: Consumed — returns updated inventory
+        '409':
+          description: Insufficient stock
+
+  /api/inventory/{id}/transactions:
+    get:
+      tags: [Inventory]
+      summary: Get transaction history for an inventory record
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: date
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: Filter to a specific date (ISO 8601). Omit to get all transactions.
+          example: "2024-06-10"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  - id: 1
+                    type: "RESTOCK"
+                    amount: 10000
+                    note: "Weekly refill"
+                    createdAt: "2024-06-01T08:00:00Z"
+
+  # ════════ ALLOCATIONS ════════
+  /api/allocations:
+    get:
+      tags: [Allocations]
+      summary: List all allocations (paginated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      allocatedQuantity: 8000
+                      status: "PENDING"
+                  totalElements: 1
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Allocations]
+      summary: Create allocation — reserve inventory for a shift (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: shiftId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: inventoryId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAllocationRequest' }
+            example:
+              allocatedQuantity: 8000
+      responses:
+        '201':
+          description: Allocation created
+        '409':
+          description: Insufficient inventory
+
+  /api/allocations/{id}:
+    get:
+      tags: [Allocations]
+      summary: Get allocation by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Allocation not found
+    delete:
+      tags: [Allocations]
+      summary: Delete allocation (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+
+  /api/allocations/shift/{shiftId}:
+    get:
+      tags: [Allocations]
+      summary: Get all allocations for a shift
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+
+  /api/allocations/{id}/load:
+    post:
+      tags: [Allocations]
+      summary: Mark allocation as loaded onto vehicle (authenticated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Status → LOADED
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Allocation marked as loaded"
+
+  /api/allocations/{id}/return:
+    post:
+      tags: [Allocations]
+      summary: Return undelivered allocation to inventory (authenticated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Status → RETURNED, inventory quantity restored
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Allocation returned to inventory"
+
+  # ════════ ORDERS ════════
+  /api/orders:
+    get:
+      tags: [Orders]
+      summary: List all orders (paginated) or filter by date
+      description: |
+        Without `date`: returns a paginated list of all orders.
+        With `date`: returns a flat list of orders for that requested delivery date.
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: Filter to a specific requested delivery date (returns flat list, not paged)
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      status: "PENDING"
+                      items:
+                        - productId: 1
+                          assignedQuantity: 3000
+                          deliveredQuantity: null
+                  totalElements: 1
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Orders]
+      summary: Create and immediately dispatch an order (admin only)
+      description: |
+        Creates a delivery order by source/destination name, then immediately dispatches it
+        via `DispatchService` (greedy bin-packing — assigns drivers and vehicles per route leg).
+        Returns the full `DispatchResultDto` with trip assignments per leg.
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderCreateRequest' }
+            example:
+              sourceName: "Mumbai Terminal"
+              destinationName: "Nashik Hub"
+              requestedDate: "2026-06-10"
+              requestedStartTime: "07:00"
+              requestedEndTime: "17:00"
+              items:
+                - productId: 1
+                  assignedQuantity: 5000
+      responses:
+        '201':
+          description: Order created and dispatched
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  routeId: 1
+                  routeName: "Mumbai–Nashik"
+                  multiDay: false
+                  legs:
+                    - day: 1
+                      date: "2026-06-10"
+                      fromLocation: "Mumbai Terminal"
+                      toLocation: "Nashik Hub"
+                      trips:
+                        - tripId: 10
+                          shiftId: 5
+                          driverId: 2
+                          driverName: "Ravi Kumar"
+                          vehicleId: 1
+                          vehiclePlate: "MH-12-AB-1234"
+                          productId: 1
+                          quantity: 5000
+
+  /api/orders/{id}:
+    get:
+      tags: [Orders]
+      summary: Get order by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Order not found
+    delete:
+      tags: [Orders]
+      summary: Delete order (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Order deleted"
+                data: null
+
+  /api/orders/pending:
+    get:
+      tags: [Orders]
+      summary: List all PENDING orders (admin)
+      security:
+        - UserIdHeader: []
+      responses:
+        '200':
+          description: OK
+
+  /api/orders/driver/{driverId}:
+    get:
+      tags: [Orders]
+      summary: Get all orders for a driver
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: driverId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+
+  /api/orders/driver/{driverId}/schedule:
+    get:
+      tags: [Orders]
+      summary: Get driver's full shift schedule with orders and items
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: driverId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  - shiftId: 1
+                    shiftDate: "2024-06-10"
+                    startTime: "08:00:00"
+                    endTime: "16:00:00"
+                    status: "ACTIVE"
+                    vehicle:
+                      vehicleId: 5
+                      plateNumber: "MH-12-AB-1234"
+                      model: "Tata LPT 2518"
+                      capacity: 10000
+                    orders:
+                      - orderId: 1
+                        status: "IN_PROGRESS"
+                        locationId: 3
+                        locationName: "Nagpur Terminal"
+                        locationAddress: "NH-7, Nagpur"
+                        items:
+                          - productId: 1
+                            productName: "Petrol"
+                            assignedQuantity: 3000
+                            deliveredQuantity: null
+
+  /api/orders/{id}/start:
+    post:
+      tags: [Orders]
+      summary: Start order delivery (authenticated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Status → IN_PROGRESS
+
+  /api/orders/{id}/complete:
+    post:
+      tags: [Orders]
+      summary: Complete order delivery (authenticated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Status → COMPLETED
+
+  /api/orders/{id}/fail:
+    post:
+      tags: [Orders]
+      summary: Mark order as failed (authenticated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, example: "Customer refused delivery" }
+            example:
+              reason: "Customer refused delivery"
+      responses:
+        '200':
+          description: Status → FAILED
+
+  /api/orders/{id}/dispatch:
+    post:
+      tags: [Orders]
+      summary: Dispatch an existing PENDING order (admin only)
+      description: |
+        Re-runs dispatch on a PENDING order — useful for manual retry or after
+        a failed dispatch. Returns the same `DispatchResultDto` as `POST /api/orders`.
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '201':
+          description: Dispatched
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  routeId: 1
+                  multiDay: false
+                  legs: []
+
+  /api/orders/{id}/load:
+    post:
+      tags: [Orders]
+      summary: Confirm goods loaded onto vehicle (driver or admin)
+      description: |
+        Driver confirms physical loading. Marks all allocations for the order's
+        primary shift as LOADED. Order status stays unchanged — call `/start` when
+        the vehicle departs.
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Allocations marked LOADED
+
+  /api/orders/{id}/location:
+    get:
+      tags: [Orders]
+      summary: Get current geographic location of an order
+      description: |
+        Resolves position via the order's active trip:
+        - `GPS` — live position from Redis tracking buffer.
+        - `IN_TRANSIT` — trip active but no GPS; shows departure location.
+        - `DELIVERED` — trip completed; shows delivery destination.
+        - `UNKNOWN` — no trip found.
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  orderId: 1
+                  tripId: 10
+                  driverId: 2
+                  driverName: "Ravi Kumar"
+                  source: "GPS"
+                  latitude: 19.9975
+                  longitude: 73.7898
+                  vehiclePlate: "MH-12-AB-1234"
+                  locationName: null
+                  gpsRecordedAt: "2026-06-10T10:30:00Z"
+
+  # ════════ ROUTES ════════
+  /api/routes:
+    get:
+      tags: [Routes]
+      summary: List all routes (paginated)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/pageNumber'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  content:
+                    - id: 1
+                      name: "Mumbai–Nashik–Nagpur"
+                      sourceId: 1
+                      sourceName: "Mumbai Terminal"
+                      hubId: 2
+                      hubName: "Nashik Hub"
+                      terminalId: 3
+                      terminalName: "Nagpur Terminal"
+                      distanceKm: 842.5
+                      multiDay: true
+                      status: "ACTIVE"
+                      legs: []
+                  totalElements: 1
+                  totalPages: 1
+                  page: 0
+                  size: 10
+    post:
+      tags: [Routes]
+      summary: Create a route (admin only)
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRouteRequest' }
+            example:
+              name: "Mumbai–Nashik–Nagpur"
+              sourceId: 1
+              hubId: 2
+              terminalId: 3
+      responses:
+        '201':
+          description: Route created
+
+  /api/routes/{id}:
+    get:
+      tags: [Routes]
+      summary: Get route by ID
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Route not found
+    delete:
+      tags: [Routes]
+      summary: Delete route (admin only)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Route deleted"
+                data: null
+
+  /api/routes/{id}/drivers:
+    get:
+      tags: [Routes]
+      summary: Get available drivers per leg for a route on a given date
+      description: |
+        Returns the full `RouteDto` with each leg populated with available drivers.
+        Single-day routes (≤500 km) have one leg. Multi-day routes have two legs
+        (Source→Hub on `shiftDate`, Hub→Terminal on `shiftDate+1`).
+
+        **Two-tier selection per leg:**
+        1. Drivers whose hub = destination, no trip today, and last trip ended at source *(ideal)*
+        2. Drivers assigned to source (via assignment table or hub), no trip today, and a shift scheduled *(fallback)*
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: shiftDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2024-06-10"
+        - name: startTime
+          in: query
+          required: true
+          schema: { type: string, format: time }
+          example: "08:00"
+        - name: endTime
+          in: query
+          required: true
+          schema: { type: string, format: time }
+          example: "16:00"
+      responses:
+        '200':
+          description: Route with legs and available drivers
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  id: 1
+                  name: "Mumbai–Nashik–Nagpur"
+                  multiDay: true
+                  legs:
+                    - day: 1
+                      date: "2024-06-10"
+                      fromLocationId: 1
+                      fromLocationName: "Mumbai Terminal"
+                      toLocationId: 2
+                      toLocationName: "Nashik Hub"
+                      legDistanceKm: 167.4
+                      availableDrivers:
+                        - driverId: 1
+                          name: "Ravi Kumar"
+                          phone: "+91-9876543210"
+                          shiftId: 10
+                          shiftDate: "2024-06-10"
+                          shiftStartTime: "08:00:00"
+                          shiftEndTime: "16:00:00"
+                          distanceFromHubKm: 167.4
+                    - day: 2
+                      date: "2024-06-11"
+                      fromLocationId: 2
+                      fromLocationName: "Nashik Hub"
+                      toLocationId: 3
+                      toLocationName: "Nagpur Terminal"
+                      legDistanceKm: 675.1
+                      availableDrivers: []
+
+  /api/routes/drivers/available:
+    get:
+      tags: [Routes]
+      summary: Find available drivers for an ad-hoc source → destination leg
+      description: Uses the same two-tier selection as GET /api/routes/{id}/drivers.
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: sourceLocationId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+          description: Leg departure location ID
+        - name: destinationLocationId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+          description: Leg arrival location ID
+        - name: shiftDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2026-06-10"
+        - name: startTime
+          in: query
+          required: true
+          schema: { type: string, format: time }
+          example: "07:00"
+        - name: endTime
+          in: query
+          required: true
+          schema: { type: string, format: time }
+          example: "17:00"
+      responses:
+        '200':
+          description: List of available drivers
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  - driverId: 1
+                    name: "Ravi Kumar"
+                    phone: "+91-9876543210"
+                    shiftId: 10
+                    shiftDate: "2026-06-10"
+                    shiftStartTime: "07:00:00"
+                    shiftEndTime: "17:00:00"
+                    distanceFromHubKm: 167.4
+
+  /api/routes/{id}/vehicles/available:
+    get:
+      tags: [Routes]
+      summary: Available vehicles at a route's source (or hub for leg 2)
+      description: |
+        For multi-day routes, `leg=1` (default) queries vehicles at the source location;
+        `leg=2` queries vehicles at the hub location for the second day.
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: leg
+          in: query
+          required: false
+          schema: { type: integer, default: 1, minimum: 1, maximum: 2 }
+          description: Route leg (1=source, 2=hub). Defaults to 1.
+        - name: date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2026-06-10"
+        - name: startTime
+          in: query
+          required: true
+          schema: { type: string, format: time }
+          example: "07:00"
+        - name: endTime
+          in: query
+          required: true
+          schema: { type: string, format: time }
+          example: "17:00"
+      responses:
+        '200':
+          description: List of available vehicles
+
+  /api/routes/vehicles/available:
+    get:
+      tags: [Routes]
+      summary: Available vehicles at a given source location (ad-hoc)
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: sourceLocationId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2026-06-10"
+        - name: startTime
+          in: query
+          required: true
+          schema: { type: string, format: time }
+          example: "07:00"
+        - name: endTime
+          in: query
+          required: true
+          schema: { type: string, format: time }
+          example: "17:00"
+      responses:
+        '200':
+          description: List of available vehicles
+
+  # ════════ DRIVER ASSIGNMENTS ════════
+  /api/driver-assignments:
+    post:
+      tags: [Routes]
+      summary: Assign a driver to a source/hub location (admin only)
+      description: |
+        Registers a driver as "home base" at a location. Used to populate
+        the Tier 2 fallback pool in driver availability queries.
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locationId, driverId]
+              properties:
+                locationId: { type: integer, format: int64, example: 1 }
+                driverId:   { type: integer, format: int64, example: 2 }
+            example:
+              locationId: 1
+              driverId: 2
+      responses:
+        '201':
+          description: Driver assigned to location
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  id: 1
+                  locationId: 1
+                  driverId: 2
+
+  /api/driver-assignments/location/{locationId}:
+    get:
+      tags: [Routes]
+      summary: List drivers assigned to a location
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: locationId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+
+  # ════════ FLEET ════════
+  /api/fleet/status:
+    get:
+      tags: [Fleet]
+      summary: Real-time position of every driver with a shift on the given date
+      description: |
+        Combines trip state with live GPS data (from Redis) and static hub/location fallbacks.
+        Omit `driverId` to get the full fleet; provide it to narrow to one driver.
+        `date` defaults to today when omitted.
+
+        `source` field indicates how the position was determined:
+        - `GPS` — live position from Redis tracking buffer (vehicle has an active trip).
+        - `IN_TRANSIT` — active trip but no GPS signal; shows departure location.
+        - `DELIVERED` — trip completed today; shows arrival location.
+        - `LAST_TRIP` — no trip today; shows last completed trip's destination.
+        - `HUB` — no trip history; shows driver's hub location.
+        - `UNKNOWN` — position cannot be determined.
+      security:
+        - UserIdHeader: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: Defaults to today
+          example: "2026-06-10"
+        - name: driverId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: Narrow to a single driver
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Success"
+                data:
+                  - driverId: 2
+                    driverName: "Ravi Kumar"
+                    shiftId: 5
+                    source: "GPS"
+                    latitude: 19.9975
+                    longitude: 73.7898
+                    vehicleId: 1
+                    vehiclePlate: "MH-12-AB-1234"
+                    tripId: 10
+                    orderId: 3
+                    locationName: null
+                    gpsRecordedAt: "2026-06-10T10:30:00Z"
+
+  # ════════ TRACKING ════════
+  /api/tracking/location:
+    post:
+      tags: [Tracking]
+      summary: Record a location ping for a vehicle
+      description: |
+        Writes to Redis buffer only. A Quartz job flushes the buffer to PostgreSQL every 5 minutes.
+        Returns `202 Accepted` in all success cases. If the shift is not active, the ping is silently
+        discarded with a descriptive message.
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrackingPingRequest' }
+            example:
+              vehicleId: 5
+              shiftId: 12
+              latitude: 19.9975
+              longitude: 73.7898
+              recordedAt: "2026-06-10T10:30:00Z"
+      responses:
+        '202':
+          description: Buffered (or silently ignored if shift not active)
+          content:
+            application/json:
+              examples:
+                buffered:
+                  summary: Location buffered
+                  value:
+                    success: true
+                    message: "Location buffered"
+                    data: null
+                noShift:
+                  summary: No active shift
+                  value:
+                    success: true
+                    message: "No active shift — location not recorded"
+                    data: null
+
+# ─── Security scheme ──────────────────────────────────────────────────────────
+securitySchemes:
+  UserIdHeader:
+    type: apiKey
+    in: header
+    name: X-User-Id
+    description: Numeric user ID returned by POST /signin. Required for all /api/** endpoints.

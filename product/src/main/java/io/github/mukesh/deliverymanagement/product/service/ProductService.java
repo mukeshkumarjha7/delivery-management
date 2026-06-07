@@ -28,6 +28,13 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product", id));
     }
 
+    /** Returns the product with the given name, creating it (with description = name) if absent. */
+    @Transactional
+    public Product findOrCreateByName(String name) {
+        return productPersistence.findByName(name)
+                .orElseGet(() -> productPersistence.save(new Product(name, name)));
+    }
+
     @Transactional
     public Product create(Product product) {
         if (productPersistence.existsByName(product.getName())) {

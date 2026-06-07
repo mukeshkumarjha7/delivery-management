@@ -2,7 +2,6 @@ package io.github.mukesh.deliverymanagement.order.dto;
 
 import io.github.mukesh.deliverymanagement.order.models.Order;
 import io.github.mukesh.deliverymanagement.shift.models.Shift;
-import io.github.mukesh.deliverymanagement.vehicle.models.Vehicle;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,16 +14,8 @@ public record DriverShiftScheduleDto(
         LocalTime startTime,
         LocalTime endTime,
         String status,
-        VehicleInfo vehicle,
         List<OrderInfo> orders
 ) {
-
-    public record VehicleInfo(
-            Long vehicleId,
-            String plateNumber,
-            String model,
-            BigDecimal capacity
-    ) {}
 
     public record OrderInfo(
             Long orderId,
@@ -43,17 +34,13 @@ public record DriverShiftScheduleDto(
     ) {}
 
     public static DriverShiftScheduleDto from(Shift shift, List<Order> orders) {
-        Vehicle v = shift.getVehicle();
-        VehicleInfo vehicleInfo = v == null ? null :
-                new VehicleInfo(v.getId(), v.getPlateNumber(), v.getModel(), v.getCapacity());
-
         List<OrderInfo> orderInfos = orders.stream()
                 .map(order -> new OrderInfo(
                         order.getId(),
                         order.getStatus().name(),
-                        order.getLocation().getId(),
-                        order.getLocation().getName(),
-                        order.getLocation().getAddress(),
+                        order.getDestinationLocation() != null ? order.getDestinationLocation().getId() : null,
+                        order.getDestinationLocation() != null ? order.getDestinationLocation().getName() : null,
+                        order.getDestinationLocation() != null ? order.getDestinationLocation().getAddress() : null,
                         order.getItems().stream()
                                 .map(item -> new ItemInfo(
                                         item.getProduct().getId(),
@@ -69,7 +56,6 @@ public record DriverShiftScheduleDto(
                 shift.getStartTime(),
                 shift.getEndTime(),
                 shift.getStatus().name(),
-                vehicleInfo,
                 orderInfos);
     }
 }

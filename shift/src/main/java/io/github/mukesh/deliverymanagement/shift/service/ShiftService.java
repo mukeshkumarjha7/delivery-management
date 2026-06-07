@@ -10,8 +10,6 @@ import io.github.mukesh.deliverymanagement.shift.models.Shift;
 import io.github.mukesh.deliverymanagement.shift.dto.ShiftPopulateRequest;
 import io.github.mukesh.deliverymanagement.shift.models.ShiftStatus;
 import io.github.mukesh.deliverymanagement.shift.persistence.ShiftPersistence;
-import io.github.mukesh.deliverymanagement.vehicle.models.Vehicle;
-import io.github.mukesh.deliverymanagement.vehicle.service.VehicleService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,8 +20,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class ShiftService extends BaseService {
@@ -33,9 +33,6 @@ public class ShiftService extends BaseService {
 
     @Autowired
     private DriverService driverService;
-
-    @Autowired
-    private VehicleService vehicleService;
 
     @Autowired(required = false)
     private List<ShiftCompletionPolicy> completionPolicies = new ArrayList<>();
@@ -57,16 +54,48 @@ public class ShiftService extends BaseService {
     }
 
     @Transactional(readOnly = true)
+    public Optional<Shift> findByDriverIdAndDate(Long driverId, LocalDate date) {
+        return shiftPersistence.findByDriverIdAndDate(driverId, date);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Shift> findByDriverIdAndMonth(Long driverId, int year, int month) {
+        return shiftPersistence.findByDriverIdAndMonth(driverId, year, month);
+    }
+
+    /** All non-cancelled shifts on a given calendar date (SCHEDULED + ACTIVE). Used for fleet status. */
+    @Transactional(readOnly = true)
+    public List<Shift> findByShiftDate(LocalDate date) {
+        return shiftPersistence.findByShiftDate(date);
+    }
+
+    @Transactional(readOnly = true)
     public List<Shift> findActive() {
         return shiftPersistence.findByStatus(ShiftStatus.ACTIVE);
     }
 
-    /**
-     * Creates a shift for a driver. vehicleId is optional — a vehicle can be
-     * allocated later via allocateVehicle(). Enforces one vehicle per date when provided.
-     */
+    /** Returns true when the driver has a shift scheduled on the given date (i.e. it is not an off day). */
+    @Transactional(readOnly = true)
+    public boolean hasShiftOnDate(Long driverId, LocalDate date) {
+        return shiftPersistence.shiftExistsForDriverOnDate(driverId, date);
+    }
+
+    /** Batch-fetch shifts by ID — used to pre-load all driver shifts before iterating vehicle loads. */
+    @Transactional(readOnly = true)
+    public List<Shift> findAllByIds(List<Long> ids) {
+        return shiftPersistence.findAllByIds(ids);
+    }
+
+    /** Drivers with SCHEDULED shifts that overlap [startTime, endTime) on date, optionally at a specific hub. */
+    @Transactional(readOnly = true)
+    public List<Shift> findScheduledShiftsMatchingWindow(
+            LocalDate date, LocalTime startTime, LocalTime endTime, Long hubLocationId) {
+        return shiftPersistence.findScheduledShiftsMatchingWindow(date, startTime, endTime, hubLocationId);
+    }
+
+    /** Creates a shift for a driver. Enforces one shift per driver per date. */
     @Transactional
-    public Shift create(Long driverId, Long vehicleId, Shift shift) {
+    public Shift create(Long driverId, Shift shift) {
         Driver driver = driverService.findById(driverId);
 
         if (shiftPersistence.hasActiveShift(driverId)) {
@@ -74,34 +103,12 @@ public class ShiftService extends BaseService {
                     "Driver already has an active shift");
         }
 
-        shift.assignDriver(driver);
-
-        if (vehicleId != null) {
-            Vehicle vehicle = vehicleService.findById(vehicleId);
-            if (shiftPersistence.vehicleAlreadyBookedOnDate(vehicleId, shift.getShiftDate())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Vehicle " + vehicle.getPlateNumber() + " is already allocated on " + shift.getShiftDate());
-            }
-            shift.assignVehicle(vehicle);
-        }
-
-        return shiftPersistence.save(shift);
-    }
-
-    /** Assigns a vehicle to an existing shift (the "vehicle allocation" step). */
-    @Transactional
-    public Shift allocateVehicle(Long shiftId, Long vehicleId) {
-        Shift shift = findById(shiftId);
-        if (shift.getStatus() != ShiftStatus.SCHEDULED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Vehicle can only be allocated to a SCHEDULED shift");
-        }
-        Vehicle vehicle = vehicleService.findById(vehicleId);
-        if (shiftPersistence.vehicleAlreadyBookedOnDate(vehicleId, shift.getShiftDate())) {
+        if (shiftPersistence.shiftExistsForDriverOnDate(driverId, shift.getShiftDate())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Vehicle " + vehicle.getPlateNumber() + " is already allocated on " + shift.getShiftDate());
+                    "Driver already has a shift on " + shift.getShiftDate());
         }
-        shift.assignVehicle(vehicle);
+
+        shift.assignDriver(driver);
         return shiftPersistence.save(shift);
     }
 
@@ -112,10 +119,6 @@ public class ShiftService extends BaseService {
         if (shift.getStatus() != ShiftStatus.SCHEDULED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only SCHEDULED shifts can be started");
-        }
-        if (shift.getVehicle() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cannot start a shift without a vehicle allocated");
         }
         shift.start();
         return shiftPersistence.save(shift);
@@ -139,7 +142,6 @@ public class ShiftService extends BaseService {
      *
      * Working day = any day NOT in the request's offDays list (default: Thursday + Friday).
      * Days that already have a shift for this driver are silently skipped.
-     * No vehicle is assigned — use POST /shifts/{id}/vehicle to allocate one later.
      *
      * Returns all newly created shifts for the month.
      */
@@ -166,8 +168,6 @@ public class ShiftService extends BaseService {
                 shiftStart = req.resolvedStartTime();
                 shiftEnd   = req.resolvedEndTime();
             } else {
-                // Each 7-day block shifts the window forward by 2 hours:
-                // week 0 (days 1-7) → +0h, week 1 (days 8-14) → +2h, etc.
                 long weekOffset = ((date.getDayOfMonth() - 1) / 7) * 2L;
                 shiftStart = req.resolvedStartTime().plusHours(weekOffset);
                 shiftEnd   = req.resolvedEndTime().plusHours(weekOffset);
@@ -197,5 +197,4 @@ public class ShiftService extends BaseService {
         findById(id);
         shiftPersistence.delete(id);
     }
-
 }

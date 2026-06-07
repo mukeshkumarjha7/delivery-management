@@ -1,7 +1,5 @@
 package io.github.mukesh.deliverymanagement.order.models;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.shift.models.Shift;
@@ -16,6 +14,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,12 +24,30 @@ import java.util.List;
 public class Order extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "shift_id", nullable = false)
-    private Shift shift;
+    @JoinColumn(name = "source_location_id")
+    private Location sourceLocation;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "location_id", nullable = false)
-    private Location location;
+    @JoinColumn(name = "location_id")
+    private Location destinationLocation;
+
+    @Column(name = "requested_date")
+    private LocalDate requestedDate;
+
+    @Column(name = "requested_start_time")
+    private LocalTime requestedStartTime;
+
+    @Column(name = "requested_end_time")
+    private LocalTime requestedEndTime;
+
+    /**
+     * Set during dispatch to the primary driver's shift (first leg, first vehicle).
+     * Used for ownership checks in start/complete/fail operations.
+     * Null until the order is dispatched.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "shift_id")
+    private Shift shift;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -43,8 +61,14 @@ public class Order extends BaseEntity {
 
     protected Order() {}
 
-    @JsonCreator
-    public Order(@JsonProperty("items") List<OrderItem> items) {
+    public Order(Location sourceLocation, Location destinationLocation,
+                 LocalDate requestedDate, LocalTime requestedStartTime, LocalTime requestedEndTime,
+                 List<OrderItem> items) {
+        this.sourceLocation = sourceLocation;
+        this.destinationLocation = destinationLocation;
+        this.requestedDate = requestedDate;
+        this.requestedStartTime = requestedStartTime;
+        this.requestedEndTime = requestedEndTime;
         this.status = OrderStatus.PENDING;
         if (items != null) {
             this.items = new ArrayList<>(items);
@@ -52,9 +76,9 @@ public class Order extends BaseEntity {
         }
     }
 
-    public void assignTo(Shift shift, Location location) {
-        this.shift = shift;
-        this.location = location;
+    public void markDispatched(Shift primaryShift) {
+        this.shift = primaryShift;
+        this.status = OrderStatus.DISPATCHED;
     }
 
     public void start() {
@@ -70,9 +94,13 @@ public class Order extends BaseEntity {
         this.failureReason = reason;
     }
 
-    public Shift getShift() { return shift; }
-    public Location getLocation() { return location; }
-    public OrderStatus getStatus() { return status; }
-    public String getFailureReason() { return failureReason; }
-    public List<OrderItem> getItems() { return items; }
+    public Location getSourceLocation()         { return sourceLocation; }
+    public Location getDestinationLocation()    { return destinationLocation; }
+    public LocalDate getRequestedDate()         { return requestedDate; }
+    public LocalTime getRequestedStartTime()    { return requestedStartTime; }
+    public LocalTime getRequestedEndTime()      { return requestedEndTime; }
+    public Shift getShift()                     { return shift; }
+    public OrderStatus getStatus()              { return status; }
+    public String getFailureReason()            { return failureReason; }
+    public List<OrderItem> getItems()           { return items; }
 }

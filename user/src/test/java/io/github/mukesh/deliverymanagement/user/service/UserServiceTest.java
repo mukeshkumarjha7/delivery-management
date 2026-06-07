@@ -35,6 +35,9 @@ class UserServiceTest {
     @Mock
     private BCryptPasswordEncoder passwordEncoder;
 
+    @Mock
+    private UserCacheService userCacheService;
+
     @InjectMocks
     private UserService userService;
 
@@ -158,5 +161,38 @@ class UserServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verify(userPersistence, never()).delete(any());
+    }
+
+    // ─── cache invalidation ───────────────────────────────────────────────────
+
+    @Test
+    void updatePassword_invalidatesCache() {
+        User user = makeUser(1L, "a@b.com");
+        when(userPersistence.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode("newpass")).thenReturn("$2a$newhash");
+        when(userPersistence.save(user)).thenReturn(user);
+
+        userService.updatePassword(1L, "newpass");
+
+        verify(userCacheService).invalidate(1L);
+    }
+
+    @Test
+    void delete_invalidatesCache() {
+        when(userPersistence.findById(1L)).thenReturn(Optional.of(makeUser(1L, "a@b.com")));
+
+        userService.delete(1L);
+
+        verify(userCacheService).invalidate(1L);
+    }
+
+    @Test
+    void delete_notFound_doesNotInvalidateCache() {
+        when(userPersistence.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.delete(99L))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        verify(userCacheService, never()).invalidate(any());
     }
 }

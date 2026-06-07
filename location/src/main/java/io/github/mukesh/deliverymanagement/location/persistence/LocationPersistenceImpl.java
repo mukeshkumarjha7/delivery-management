@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -25,8 +26,18 @@ public class LocationPersistenceImpl implements LocationPersistence {
     }
 
     @Override
+    public Optional<Location> findByName(String name) {
+        return locationRepository.findByName(name);
+    }
+
+    @Override
     public boolean existsByName(String name) {
         return locationRepository.existsByName(name);
+    }
+
+    @Override
+    public List<Location> findAllByIds(List<Long> ids) {
+        return ids.isEmpty() ? List.of() : locationRepository.findAllById(ids);
     }
 
     @Override

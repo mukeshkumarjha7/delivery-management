@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -27,6 +28,11 @@ public class DriverPersistenceImpl implements DriverPersistence {
     @Override
     public boolean existsByLicenseNumber(String licenseNumber) {
         return driverRepository.existsByLicenseNumber(licenseNumber);
+    }
+
+    @Override
+    public List<Driver> findAllByIds(List<Long> ids) {
+        return ids.isEmpty() ? List.of() : driverRepository.findAllById(ids);
     }
 
     @Override

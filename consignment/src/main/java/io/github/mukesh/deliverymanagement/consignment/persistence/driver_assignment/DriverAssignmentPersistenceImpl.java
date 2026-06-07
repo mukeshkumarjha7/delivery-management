@@ -2,9 +2,12 @@ package io.github.mukesh.deliverymanagement.consignment.persistence.driver_assig
 
 import io.github.mukesh.deliverymanagement.consignment.models.driver_assignment.DriverAssignment;
 import io.github.mukesh.deliverymanagement.driver.models.Driver;
+import io.github.mukesh.deliverymanagement.shift.models.Shift;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 @Repository
@@ -21,6 +24,12 @@ public class DriverAssignmentPersistenceImpl implements DriverAssignmentPersiste
     @Override
     public boolean existsByLocationIdAndDriverId(Long locationId, Long driverId) {
         return driverAssignmentRepository.existsByLocationIdAndDriverId(locationId, driverId);
+    }
+
+    @Override
+    public List<Shift> findAvailableShiftsForLocation(LocalDate date, LocalTime startTime,
+                                                      LocalTime endTime, Long locationId) {
+        return driverAssignmentRepository.findAvailableShiftsForLocation(date, startTime, endTime, locationId);
     }
 
     @Override

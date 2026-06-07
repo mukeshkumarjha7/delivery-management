@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
 @Service
 public class LocationService {
 
@@ -26,6 +28,18 @@ public class LocationService {
     public Location findById(Long id) {
         return locationPersistence.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Location", id));
+    }
+
+    /** Batch-fetch locations by ID — used to pre-load hub locations for fleet status. */
+    @Transactional(readOnly = true)
+    public List<Location> findAllByIds(List<Long> ids) {
+        return locationPersistence.findAllByIds(ids);
+    }
+
+    @Transactional(readOnly = true)
+    public Location findByName(String name) {
+        return locationPersistence.findByName(name)
+                .orElseThrow(() -> new ResourceNotFoundException("Location '" + name + "'"));
     }
 
     @Transactional

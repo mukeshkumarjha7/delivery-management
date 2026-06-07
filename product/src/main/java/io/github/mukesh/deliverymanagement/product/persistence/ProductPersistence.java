@@ -6,6 +6,8 @@ import org.springframework.data.domain.Pageable;
 
 import java.util.Optional;
 
+import java.util.Optional;
+
 public interface ProductPersistence {
 
     Page<Product> findAll(Pageable pageable);
@@ -13,6 +15,8 @@ public interface ProductPersistence {
     Optional<Product> findById(Long id);
 
     boolean existsByName(String name);
+
+    Optional<Product> findByName(String name);
 
     Product save(Product product);
 

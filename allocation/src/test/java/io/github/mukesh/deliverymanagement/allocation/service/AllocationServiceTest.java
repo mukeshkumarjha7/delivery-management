@@ -48,15 +48,14 @@ class AllocationServiceTest {
         return s;
     }
 
-    /** Creates a mocked Shift pre-configured with driver/vehicle IDs and hub location.
+    /** Creates a mocked Shift pre-configured with driver ID and hub location.
      *  Uses lenient stubs — not every test uses every accessor. */
-    private Shift mockShiftWithIds(Long shiftId, Long driverId, Long vehicleId, Long hubLocationId) {
+    private Shift mockShiftWithIds(Long shiftId, Long driverId, Long hubLocationId) {
         Shift s = mock(Shift.class);
         lenient().when(s.getId()).thenReturn(shiftId);
         lenient().when(s.getShiftDate()).thenReturn(TODAY);
         lenient().when(s.getStatus()).thenReturn(ShiftStatus.SCHEDULED);
         lenient().when(s.getDriverId()).thenReturn(driverId);
-        lenient().when(s.getVehicleId()).thenReturn(vehicleId);
         lenient().when(s.getDriverHubLocationId()).thenReturn(hubLocationId);
         return s;
     }
@@ -210,13 +209,15 @@ class AllocationServiceTest {
     }
 
     @Test
-    void returnAllocation_notLoaded_throws400() {
-        Allocation a = makeAllocation(1L, AllocationStatus.PENDING);
+    void returnAllocation_alreadyReturned_isIdempotent() {
+        Allocation a = makeAllocation(1L, AllocationStatus.RETURNED);
         when(allocationPersistence.findById(1L)).thenReturn(Optional.of(a));
 
-        assertThatThrownBy(() -> allocationService.returnAllocation(1L))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("LOADED");
+        Allocation result = allocationService.returnAllocation(1L);
+
+        assertThat(result.getStatus()).isEqualTo(AllocationStatus.RETURNED);
+        verifyNoInteractions(inventoryService);
+        verify(allocationPersistence, never()).save(any());
     }
 
     // ─── delete ───────────────────────────────────────────────────────────────
@@ -239,61 +240,20 @@ class AllocationServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
-    // ─── vehicle conflict ─────────────────────────────────────────────────────
-
-    @Test
-    void create_vehicleAlreadyAllocatedOnDate_throws409() {
-        // Vehicle 7 drives in shift 1; trying to allocate same vehicle again in shift 2
-        Shift shift = mockShiftWithIds(2L, 8L, 7L, null);
-        Allocation allocation = new Allocation(new BigDecimal("200.00"));
-
-        when(shiftService.findById(2L)).thenReturn(shift);
-        when(allocationPersistence.existsActiveAllocationForVehicle(7L, TODAY, 2L)).thenReturn(true);
-
-        assertThatThrownBy(() -> allocationService.create(2L, 1L, allocation))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Vehicle is already allocated");
-    }
-
     // ─── driver conflict ──────────────────────────────────────────────────────
 
     @Test
     void create_driverAlreadyAllocatedOnDate_throws409() {
         // Driver 9 already in shift 3; trying to allocate same driver in shift 4
-        Shift shift = mockShiftWithIds(4L, 9L, 11L, null);
+        Shift shift = mockShiftWithIds(4L, 9L, null);
         Allocation allocation = new Allocation(new BigDecimal("150.00"));
 
         when(shiftService.findById(4L)).thenReturn(shift);
-        when(allocationPersistence.existsActiveAllocationForVehicle(11L, TODAY, 4L)).thenReturn(false);
-        when(allocationPersistence.existsActiveAllocationForDriver(9L, TODAY, 4L)).thenReturn(true);
+        when(allocationPersistence.hasConflictingAllocationOnDate(9L, TODAY, 4L)).thenReturn(true);
 
         assertThatThrownBy(() -> allocationService.create(4L, 1L, allocation))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Driver is already allocated");
     }
 
-    // ─── hub priority ─────────────────────────────────────────────────────────
-
-    @Test
-    void findPreferredShift_returnsShiftWhoseDriverHubMatchesDestination() {
-        // Arjun Sharma's shift: hub = Mumbai (id=1) ← matches destination
-        // Rahul Gupta's shift:  hub = Pune   (id=3)
-        Shift mumbaiShift = mockShiftWithIds(10L, 1L, 5L, 1L);   // hub=Mumbai
-        Shift puneShift   = mockShiftWithIds(20L, 2L, 6L, 3L);   // hub=Pune
-
-        Shift preferred = allocationService.findPreferredShift(
-                List.of(puneShift, mumbaiShift), 1L);
-
-        assertThat(preferred).isEqualTo(mumbaiShift);
-    }
-
-    @Test
-    void findPreferredShift_noHubMatch_returnsFirstCandidate() {
-        Shift shiftA = mockShiftWithIds(10L, 1L, 5L, 3L);  // hub=Pune
-        Shift shiftB = mockShiftWithIds(20L, 2L, 6L, 4L);  // hub=Nashik
-
-        Shift preferred = allocationService.findPreferredShift(List.of(shiftA, shiftB), 1L);
-
-        assertThat(preferred).isEqualTo(shiftA);  // first in list when no hub match
-    }
 }

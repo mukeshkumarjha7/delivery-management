@@ -3,10 +3,10 @@ package io.github.mukesh.deliverymanagement.consignment.controller;
 import io.github.mukesh.deliverymanagement.common.exception.ForbiddenException;
 import io.github.mukesh.deliverymanagement.consignment.dto.AvailableDriverDto;
 import io.github.mukesh.deliverymanagement.consignment.dto.RouteDto;
-import io.github.mukesh.deliverymanagement.consignment.models.driver_assignment.DriverAssignment;
 import io.github.mukesh.deliverymanagement.consignment.models.route.Route;
 import io.github.mukesh.deliverymanagement.consignment.service.AvailableDriverService;
 import io.github.mukesh.deliverymanagement.consignment.service.RouteService;
+import io.github.mukesh.deliverymanagement.consignment.service.VehicleAvailabilityService;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.location.models.LocationType;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +35,7 @@ class RouteControllerTest {
 
     @Mock private RouteService routeService;
     @Mock private AvailableDriverService availableDriverService;
+    @Mock private VehicleAvailabilityService vehicleAvailabilityService;
     @InjectMocks private RouteController controller;
 
     private Route makeRoute() {
@@ -92,19 +93,6 @@ class RouteControllerTest {
     }
 
     @Test
-    void assignDriver_asAdmin_returns201() {
-        DriverAssignment assignment = mock(DriverAssignment.class);
-        when(routeService.assignDriverToLocation(1L, 2L)).thenReturn(assignment);
-        assertThat(controller.assignDriver(adminReq(), 1L, 2L).getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    }
-
-    @Test
-    void assignDriver_asDriver_throwsForbidden() {
-        assertThatThrownBy(() -> controller.assignDriver(driverReq(), 1L, 2L))
-                .isInstanceOf(ForbiddenException.class);
-    }
-
-    @Test
     void availableDriversForRoute_returns200() {
         RouteDto dto = RouteDto.from(makeRoute());
         LocalDate date = LocalDate.of(2026, 6, 10);
@@ -116,11 +104,11 @@ class RouteControllerTest {
 
     @Test
     void availableDrivers_returns200() {
-        when(availableDriverService.findAvailable(1L, LocalDate.now(), LocalTime.of(8, 0),
-                LocalTime.of(16, 0), new BigDecimal("25.0"), new BigDecimal("55.0")))
-                .thenReturn(List.of());
-        var resp = controller.availableDrivers(1L, LocalDate.now(), LocalTime.of(8, 0),
-                LocalTime.of(16, 0), new BigDecimal("25.0"), new BigDecimal("55.0"));
+        LocalDate date = LocalDate.now();
+        LocalTime start = LocalTime.of(8, 0);
+        LocalTime end = LocalTime.of(16, 0);
+        when(availableDriverService.findAvailable(1L, 3L, date, start, end)).thenReturn(List.of());
+        var resp = controller.availableDrivers(1L, 3L, date, start, end);
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
     }
 

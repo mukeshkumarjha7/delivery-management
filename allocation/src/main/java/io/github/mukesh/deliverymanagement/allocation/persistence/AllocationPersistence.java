@@ -16,11 +16,11 @@ public interface AllocationPersistence {
 
     List<Allocation> findByShiftId(Long shiftId);
 
-    boolean existsActiveAllocationForVehicle(Long vehicleId, LocalDate date, Long excludeShiftId);
-
-    boolean existsActiveAllocationForDriver(Long driverId, LocalDate date, Long excludeShiftId);
+    boolean hasConflictingAllocationOnDate(Long driverId, LocalDate date, Long excludeShiftId);
 
     Allocation save(Allocation allocation);
+
+    List<Allocation> saveAll(List<Allocation> allocations);
 
     void delete(Long id);
 }

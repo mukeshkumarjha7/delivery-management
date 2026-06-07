@@ -54,16 +54,9 @@ public class AllocationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Cannot allocate to a shift that is COMPLETED or CANCELLED");
         }
-        Long vehicleId = shift.getVehicleId();
-        if (vehicleId != null &&
-                allocationPersistence.existsActiveAllocationForVehicle(
-                        vehicleId, shift.getShiftDate(), shiftId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Vehicle is already allocated to another shift on this date");
-        }
         Long driverId = shift.getDriverId();
         if (driverId != null &&
-                allocationPersistence.existsActiveAllocationForDriver(
+                allocationPersistence.hasConflictingAllocationOnDate(
                         driverId, shift.getShiftDate(), shiftId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Driver is already allocated to another shift on this date");
@@ -71,13 +64,6 @@ public class AllocationService {
         Inventory inventory = inventoryService.consume(inventoryId, allocation.getAllocatedQuantity());
         allocation.assignTo(shift, inventory);
         return allocationPersistence.save(allocation);
-    }
-
-    public Shift findPreferredShift(List<Shift> candidates, Long destinationLocationId) {
-        return candidates.stream()
-                .filter(s -> destinationLocationId.equals(s.getDriverHubLocationId()))
-                .findFirst()
-                .orElseGet(() -> candidates.isEmpty() ? null : candidates.get(0));
     }
 
     @Transactional
@@ -91,16 +77,54 @@ public class AllocationService {
         return allocationPersistence.save(allocation);
     }
 
+    /**
+     * Returns inventory to source for both PENDING (never loaded, cancel reservation) and
+     * LOADED (driver returned cargo) allocations.  RETURNED allocations are idempotent.
+     */
     @Transactional
     public Allocation returnAllocation(Long id) {
         Allocation allocation = findById(id);
-        if (allocation.getStatus() != AllocationStatus.LOADED) {
+        if (allocation.getStatus() == AllocationStatus.RETURNED) {
+            return allocation;
+        }
+        if (allocation.getStatus() != AllocationStatus.PENDING
+                && allocation.getStatus() != AllocationStatus.LOADED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Only LOADED allocations can be returned");
+                    "Only PENDING or LOADED allocations can be returned");
         }
         inventoryService.restock(allocation.getInventory().getId(), allocation.getAllocatedQuantity());
         allocation.markReturned();
         return allocationPersistence.save(allocation);
+    }
+
+    /**
+     * Marks all PENDING allocations for a shift as LOADED in a single batch.
+     * Replaces per-allocation findById + save loop in the order-load flow.
+     */
+    @Transactional
+    public void markAllLoadedByShiftId(Long shiftId) {
+        List<Allocation> toLoad = allocationPersistence.findByShiftId(shiftId).stream()
+                .filter(a -> a.getStatus() == AllocationStatus.PENDING)
+                .peek(Allocation::markLoaded)
+                .toList();
+        if (!toLoad.isEmpty()) allocationPersistence.saveAll(toLoad);
+    }
+
+    /**
+     * Returns all PENDING or LOADED allocations for a shift to source inventory in one batch.
+     * Replaces per-allocation findById + restock + save loop in the order-fail flow.
+     */
+    @Transactional
+    public void returnAllByShiftId(Long shiftId) {
+        List<Allocation> toReturn = allocationPersistence.findByShiftId(shiftId).stream()
+                .filter(a -> a.getStatus() == AllocationStatus.PENDING
+                          || a.getStatus() == AllocationStatus.LOADED)
+                .toList();
+        for (Allocation a : toReturn) {
+            inventoryService.restock(a.getInventory().getId(), a.getAllocatedQuantity());
+            a.markReturned();
+        }
+        if (!toReturn.isEmpty()) allocationPersistence.saveAll(toReturn);
     }
 
     @Transactional

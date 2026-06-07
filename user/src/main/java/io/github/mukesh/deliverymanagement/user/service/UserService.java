@@ -24,6 +24,9 @@ public class UserService {
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
 
+    @Autowired
+    private UserCacheService userCacheService;
+
     @Transactional(readOnly = true)
     public Page<User> findAll(Pageable pageable) {
         return userPersistence.findAll(pageable);
@@ -54,12 +57,15 @@ public class UserService {
     public User updatePassword(Long id, String newPlainPassword) {
         User user = findById(id);
         user.updatePassword(passwordEncoder.encode(newPlainPassword));
-        return userPersistence.save(user);
+        User saved = userPersistence.save(user);
+        userCacheService.invalidate(id);
+        return saved;
     }
 
     @Transactional
     public void delete(Long id) {
         findById(id);
         userPersistence.delete(id);
+        userCacheService.invalidate(id);
     }
 }

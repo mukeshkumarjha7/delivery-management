@@ -1,17 +1,17 @@
 package io.github.mukesh.deliverymanagement.order.service;
 
+import io.github.mukesh.deliverymanagement.allocation.service.AllocationService;
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
 import io.github.mukesh.deliverymanagement.common.service.BaseService;
 import io.github.mukesh.deliverymanagement.inventory.models.Inventory;
 import io.github.mukesh.deliverymanagement.inventory.service.InventoryService;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.location.service.LocationService;
-import io.github.mukesh.deliverymanagement.order.dto.CoLoadOpportunity;
 import io.github.mukesh.deliverymanagement.order.dto.DriverShiftScheduleDto;
-import io.github.mukesh.deliverymanagement.order.dto.VehicleAssignment;
-import io.github.mukesh.deliverymanagement.order.models.OrderStatus;
+import io.github.mukesh.deliverymanagement.order.dto.OrderCreateDto;
 import io.github.mukesh.deliverymanagement.order.models.Order;
 import io.github.mukesh.deliverymanagement.order.models.OrderItem;
+import io.github.mukesh.deliverymanagement.order.models.OrderStatus;
 import io.github.mukesh.deliverymanagement.order.persistence.OrderPersistence;
 import io.github.mukesh.deliverymanagement.product.models.Product;
 import io.github.mukesh.deliverymanagement.product.service.ProductService;
@@ -25,28 +25,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class OrderService extends BaseService {
 
-    @Autowired
-    private OrderPersistence orderPersistence;
+    @Autowired private OrderPersistence orderPersistence;
+    @Autowired private AllocationService allocationService;
+    @Autowired private ShiftService shiftService;
+    @Autowired private LocationService locationService;
+    @Autowired private ProductService productService;
+    @Autowired private InventoryService inventoryService;
 
-    @Autowired
-    private ShiftService shiftService;
-
-    @Autowired
-    private LocationService locationService;
-
-    @Autowired
-    private ProductService productService;
-
-    @Autowired
-    private InventoryService inventoryService;
 
     @Transactional(readOnly = true)
     public Page<Order> findAll(Pageable pageable) {
@@ -70,60 +63,130 @@ public class OrderService extends BaseService {
     }
 
     @Transactional(readOnly = true)
+    public List<Order> findByDate(java.time.LocalDate date) {
+        return orderPersistence.findByDate(date);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Order> findPending() {
+        return orderPersistence.findByStatus(OrderStatus.PENDING);
+    }
+
+    @Transactional(readOnly = true)
     public List<DriverShiftScheduleDto> getDriverSchedule(Long driverId) {
-        return shiftService.findByDriverId(driverId).stream()
+        List<Shift> shifts = shiftService.findByDriverId(driverId).stream()
                 .sorted(Comparator.comparing(Shift::getShiftDate))
-                .map(shift -> DriverShiftScheduleDto.from(shift, orderPersistence.findByShiftId(shift.getId())))
                 .toList();
+        if (shifts.isEmpty()) return List.of();
+
+        List<Long> shiftIds = shifts.stream().map(Shift::getId).toList();
+        Map<Long, List<Order>> ordersByShift = orderPersistence.findByShiftIds(shiftIds).stream()
+                .collect(Collectors.groupingBy(o -> o.getShift().getId()));
+
+        return shifts.stream()
+                .map(shift -> DriverShiftScheduleDto.from(
+                        shift, ordersByShift.getOrDefault(shift.getId(), List.of())))
+                .toList();
+    }
+
+    /**
+     * Creates a customer order request.
+     *
+     * Validates that source, destination and all products exist.
+     * Does NOT check inventory quantity or route availability — those are
+     * validated at dispatch time so order creation always succeeds.
+     */
+    /**
+     * Creates a customer order request in PENDING status.
+     *
+     * Validates that source, destination and all products exist.
+     * Does NOT check inventory quantity or route availability — those are
+     * validated at dispatch time so order creation always succeeds.
+     *
+     * Phase 2: a background job / queue will fetch PENDING orders and call
+     * DispatchService.dispatch(orderId) automatically instead of the caller
+     * driving dispatch inline after creation.
+     */
+    @Transactional
+    public Order create(OrderCreateDto dto) {
+        Location source = locationService.findByName(dto.sourceName());
+        Location destination = locationService.findByName(dto.destinationName());
+
+        List<OrderItem> items = dto.items().stream()
+                .map(item -> {
+                    Product product = productService.findById(item.productId());
+                    return new OrderItem(product, item.assignedQuantity());
+                })
+                .toList();
+
+        return orderPersistence.save(new Order(source, destination,
+                dto.requestedDate(), dto.requestedStartTime(), dto.requestedEndTime(), items));
+    }
+
+    /**
+     * Called by OrderController after dispatch succeeds.
+     * Links the primary driver's shift to the order and advances status to DISPATCHED.
+     */
+    @Transactional
+    public Order markDispatched(Long orderId, Long shiftId) {
+        Order order = findById(orderId);
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Order " + orderId + " is not PENDING (status: " + order.getStatus() + ")");
+        }
+        Shift shift = shiftId != null ? shiftService.findById(shiftId) : null;
+        order.markDispatched(shift);
+        return orderPersistence.save(order);
+    }
+
+    /**
+     * Driver confirms physical loading of goods onto the vehicle.
+     * Marks all allocations for the order's primary shift as LOADED.
+     * Order status remains DISPATCHED — driver calls /start once they depart.
+     */
+    @Transactional
+    public Order load(Long id, Long currentUserId, boolean isAdmin) {
+        Order order = findById(id);
+        if (order.getStatus() != OrderStatus.DISPATCHED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only DISPATCHED orders can be marked as loaded");
+        }
+        if (order.getShift() != null) {
+            assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
+            allocationService.markAllLoadedByShiftId(order.getShift().getId());
+        } else {
+            assertAdmin(isAdmin);
+        }
+        return order;
     }
 
     @Transactional
     public Order start(Long id, Long currentUserId, boolean isAdmin) {
         Order order = findById(id);
-        assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
-        if (order.getStatus() != OrderStatus.PENDING) {
+        if (order.getStatus() != OrderStatus.DISPATCHED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Only PENDING orders can be started");
+                    "Only DISPATCHED orders can be started");
+        }
+        if (order.getShift() != null) {
+            assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
+        } else {
+            assertAdmin(isAdmin);
         }
         order.start();
         return orderPersistence.save(order);
     }
 
     @Transactional
-    public Order create(Long shiftId, Long sourceLocationId, Long destinationLocationId, Order order) {
-        Shift shift = shiftService.findById(shiftId);
-        Location destination = locationService.findById(destinationLocationId);
-        List<Inventory> sourceInventory = inventoryService.findByLocationId(sourceLocationId);
-
-        for (OrderItem item : order.getItems()) {
-            Long productId = item.getProductId();
-            Product product = productService.findById(productId);
-            item.assignProduct(product);
-
-            Inventory srcInv = sourceInventory.stream()
-                    .filter(inv -> inv.getProduct().getId().equals(productId))
-                    .findFirst()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "Product " + productId + " is not available at source location"));
-
-            if (srcInv.getQuantityGallons().compareTo(item.getAssignedQuantity()) < 0) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Insufficient quantity for product " + productId + " at source location: " +
-                        "available " + srcInv.getQuantityGallons() + ", requested " + item.getAssignedQuantity());
-            }
-        }
-
-        order.assignTo(shift, destination);
-        return orderPersistence.save(order);
-    }
-
-    @Transactional
     public Order complete(Long id, Long currentUserId, boolean isAdmin) {
         Order order = findById(id);
-        assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
         if (order.getStatus() != OrderStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only IN_PROGRESS orders can be completed");
+        }
+        if (order.getShift() != null) {
+            assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
+        } else {
+            assertAdmin(isAdmin);
         }
 
         boolean hasUnrecorded = order.getItems().stream()
@@ -135,8 +198,8 @@ public class OrderService extends BaseService {
 
         order.complete();
 
-        // Increase inventory at destination — goes through InventoryService so the ledger is written
-        List<Inventory> locationInventory = inventoryService.findByLocationId(order.getLocation().getId());
+        List<Inventory> locationInventory = inventoryService.findByLocationId(
+                order.getDestinationLocation().getId());
         for (OrderItem item : order.getItems()) {
             locationInventory.stream()
                     .filter(i -> i.getProduct().getId().equals(item.getProduct().getId()))
@@ -153,64 +216,23 @@ public class OrderService extends BaseService {
     @Transactional
     public Order fail(Long id, String reason, Long currentUserId, boolean isAdmin) {
         Order order = findById(id);
-        assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
         if (order.getStatus() != OrderStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only IN_PROGRESS orders can be failed");
         }
+        if (order.getShift() != null) {
+            assertOwnerOrAdmin(order.getShift().getDriver().getUser().getId(), currentUserId, isAdmin);
+        } else {
+            assertAdmin(isAdmin);
+        }
         order.fail(reason);
+
+        // Return all allocations for the primary shift so source inventory is restocked.
+        if (order.getShift() != null) {
+            allocationService.returnAllByShiftId(order.getShift().getId());
+        }
+
         return orderPersistence.save(order);
-    }
-
-    /**
-     * Plans how to distribute a single product's quantity across vehicles.
-     *
-     * Strategy (in priority order):
-     *   1. Fill co-load candidates first — vehicles already en route to the same
-     *      destination carrying the same product, with spare capacity remaining.
-     *      This maximises utilisation of in-flight vehicles.
-     *   2. Use fresh shifts (each must have a vehicle assigned) for whatever
-     *      quantity remains after co-loading.
-     *
-     * Callers are responsible for pre-computing coLoadCandidates (e.g. by querying
-     * active orders to the same destination+product and computing remainingCapacity
-     * = vehicleCapacity − alreadyAllocated).
-     *
-     * Throws 400 if the combined vehicle capacity is not enough to cover requestedQuantity.
-     */
-    public List<VehicleAssignment> planVehicleAssignments(
-            BigDecimal requestedQuantity,
-            List<CoLoadOpportunity> coLoadCandidates,
-            List<Shift> freshShifts) {
-
-        List<VehicleAssignment> assignments = new ArrayList<>();
-        BigDecimal remaining = requestedQuantity;
-
-        // Step 1: co-load — fill existing in-route vehicles before touching fresh ones
-        for (CoLoadOpportunity opp : coLoadCandidates) {
-            if (remaining.compareTo(BigDecimal.ZERO) <= 0) break;
-            BigDecimal toLoad = remaining.min(opp.remainingCapacity());
-            if (toLoad.compareTo(BigDecimal.ZERO) > 0) {
-                assignments.add(new VehicleAssignment(opp.shiftId(), toLoad));
-                remaining = remaining.subtract(toLoad);
-            }
-        }
-
-        // Step 2: fresh vehicles — each may carry up to its own capacity
-        for (Shift shift : freshShifts) {
-            if (remaining.compareTo(BigDecimal.ZERO) <= 0) break;
-            BigDecimal capacity = shift.getVehicle().getCapacity();
-            BigDecimal toLoad = remaining.min(capacity);
-            assignments.add(new VehicleAssignment(shift.getId(), toLoad));
-            remaining = remaining.subtract(toLoad);
-        }
-
-        if (remaining.compareTo(BigDecimal.ZERO) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Insufficient vehicles available; still unassigned: " + remaining);
-        }
-
-        return assignments;
     }
 
     @Transactional
@@ -219,4 +241,10 @@ public class OrderService extends BaseService {
         orderPersistence.delete(id);
     }
 
+    // ── helpers ──────────────────────────────────────────────────────────────
+
+    private void assertAdmin(boolean isAdmin) {
+        if (!isAdmin) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Admin access required");
+    }
 }

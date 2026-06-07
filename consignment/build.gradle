@@ -4,4 +4,8 @@ dependencies {
 	implementation project(':driver')
 	implementation project(':vehicle')
 	implementation project(':shift')
+	implementation project(':product')
+	implementation project(':inventory')
+	implementation project(':allocation')
+	implementation project(':tracking')
 }

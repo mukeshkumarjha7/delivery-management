@@ -3,6 +3,7 @@ package io.github.mukesh.deliverymanagement.inventory.controller;
 import io.github.mukesh.deliverymanagement.common.controller.AuthenticatedApiController;
 import io.github.mukesh.deliverymanagement.common.response.ApiResponse;
 import io.github.mukesh.deliverymanagement.common.response.PagedResponse;
+import io.github.mukesh.deliverymanagement.inventory.dto.InventoryBatchCreateDto;
 import io.github.mukesh.deliverymanagement.inventory.models.Inventory;
 import io.github.mukesh.deliverymanagement.inventory.service.InventoryService;
 import io.github.mukesh.deliverymanagement.inventory.dto.InventoryTransactionDto;
@@ -55,6 +56,31 @@ public class InventoryController extends AuthenticatedApiController {
     @GetMapping("/summary")
     public ResponseEntity<ApiResponse<List<LocationInventorySummaryDto>>> summary() {
         return ResponseEntity.ok(ApiResponse.ok(inventoryService.getSummary()));
+    }
+
+    /**
+     * POST /api/inventory/batch
+     *
+     * Creates or restocks inventory for multiple products at one location in a single transaction.
+     * If an entry already exists for a product at that location, the quantity is added to the
+     * existing balance. If no entry exists, a new one is created.
+     *
+     * Request body:
+     * {
+     *   "locationId": 1,
+     *   "items": [
+     *     { "productId": 1, "quantityGallons": 5000.00 },
+     *     { "productId": 2, "quantityGallons": 3000.00 }
+     *   ]
+     * }
+     */
+    @PostMapping("/batch")
+    public ResponseEntity<ApiResponse<List<Inventory>>> batchCreate(
+            HttpServletRequest request,
+            @RequestBody InventoryBatchCreateDto dto) {
+        assertAdmin(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created(inventoryService.batchCreate(dto)));
     }
 
     @PostMapping

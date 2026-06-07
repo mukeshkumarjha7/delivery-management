@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,13 +18,21 @@ public interface ShiftPersistence {
 
     List<Shift> findByDriverId(Long driverId);
 
+    Optional<Shift> findByDriverIdAndDate(Long driverId, LocalDate date);
+
+    List<Shift> findByDriverIdAndMonth(Long driverId, int year, int month);
+
+    List<Shift> findByShiftDate(LocalDate date);
+
     List<Shift> findByStatus(ShiftStatus status);
 
     boolean hasActiveShift(Long driverId);
 
-    boolean vehicleAlreadyBookedOnDate(Long vehicleId, LocalDate date);
-
     boolean shiftExistsForDriverOnDate(Long driverId, LocalDate date);
+
+    List<Shift> findScheduledShiftsMatchingWindow(LocalDate date, LocalTime startTime, LocalTime endTime, Long hubLocationId);
+
+    List<Shift> findAllByIds(List<Long> ids);
 
     Shift save(Shift shift);
 

@@ -1,5 +1,6 @@
 package io.github.mukesh.deliverymanagement.order.service;
 
+import io.github.mukesh.deliverymanagement.allocation.service.AllocationService;
 import io.github.mukesh.deliverymanagement.common.UserRole;
 import io.github.mukesh.deliverymanagement.common.exception.ForbiddenException;
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
@@ -9,8 +10,7 @@ import io.github.mukesh.deliverymanagement.inventory.service.InventoryService;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.location.models.LocationType;
 import io.github.mukesh.deliverymanagement.location.service.LocationService;
-import io.github.mukesh.deliverymanagement.order.dto.CoLoadOpportunity;
-import io.github.mukesh.deliverymanagement.order.dto.VehicleAssignment;
+import io.github.mukesh.deliverymanagement.order.dto.OrderCreateDto;
 import io.github.mukesh.deliverymanagement.order.models.Order;
 import io.github.mukesh.deliverymanagement.order.models.OrderItem;
 import io.github.mukesh.deliverymanagement.order.models.OrderStatus;
@@ -20,7 +20,6 @@ import io.github.mukesh.deliverymanagement.product.service.ProductService;
 import io.github.mukesh.deliverymanagement.shift.models.Shift;
 import io.github.mukesh.deliverymanagement.shift.service.ShiftService;
 import io.github.mukesh.deliverymanagement.user.models.User;
-import io.github.mukesh.deliverymanagement.vehicle.models.Vehicle;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -48,6 +47,7 @@ import static org.mockito.Mockito.*;
 class OrderServiceTest {
 
     @Mock private OrderPersistence orderPersistence;
+    @Mock private AllocationService allocationService;
     @Mock private ShiftService shiftService;
     @Mock private LocationService locationService;
     @Mock private ProductService productService;
@@ -106,18 +106,27 @@ class OrderServiceTest {
         return inv;
     }
 
-    private Order makeOrder(Long shiftUserId, Long orderId) {
-        OrderItem item = new OrderItem(1L, new BigDecimal("100.00"));
-        Order order = new Order(List.of(item));
+    /** Creates a PENDING order with source (id=1) and destination (id=2). */
+    private Order makeOrder(Long orderId) {
+        Location source = makeLocation(1L, "Delhi-Hub");
+        Location dest   = makeLocation(2L, "Mumbai-Hub");
+        OrderItem item  = new OrderItem(1L, new BigDecimal("100.00"));
+        Order order = new Order(source, dest, LocalDate.now(),
+                LocalTime.of(8, 0), LocalTime.of(16, 0), List.of(item));
         ReflectionTestUtils.setField(order, "id", orderId);
-        Shift shift = makeShiftForUser(shiftUserId);
-        order.assignTo(shift, makeLocation(2L, "Mumbai-Hub"));
+        return order;
+    }
+
+    /** Creates a DISPATCHED order (owner is the driver of makeShiftForUser(shiftUserId)). */
+    private Order makeDispatchedOrder(Long orderId, Long shiftUserId) {
+        Order order = makeOrder(orderId);
+        order.markDispatched(makeShiftForUser(shiftUserId));
         return order;
     }
 
     private List<Order> all15Orders() {
         return java.util.stream.LongStream.rangeClosed(1, 15)
-                .mapToObj(i -> makeOrder(i, i))
+                .mapToObj(this::makeOrder)
                 .toList();
     }
 
@@ -150,7 +159,7 @@ class OrderServiceTest {
 
     @Test
     void findById_found() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeOrder(1L);
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
 
         assertThat(orderService.findById(1L).getStatus()).isEqualTo(OrderStatus.PENDING);
@@ -184,7 +193,7 @@ class OrderServiceTest {
     void getDriverSchedule_returnsSchedulePerShift() {
         Shift shift = makeShiftForUser(10L);
         when(shiftService.findByDriverId(1L)).thenReturn(List.of(shift));
-        when(orderPersistence.findByShiftId(shift.getId())).thenReturn(List.of());
+        when(orderPersistence.findByShiftIds(List.of(shift.getId()))).thenReturn(List.of());
 
         var schedule = orderService.getDriverSchedule(1L);
 
@@ -195,84 +204,47 @@ class OrderServiceTest {
 
     @Test
     void create_success() {
-        Shift shift      = makeShiftForUser(10L);
-        Location destLoc = makeLocation(2L, "Mumbai-Hub");
-        Product product  = makeProduct(1L, "HSD Diesel");
-        Inventory srcInv = mockInventory(1L, new BigDecimal("500.00"));
-        OrderItem item   = new OrderItem(1L, new BigDecimal("100.00"));
-        Order order      = new Order(List.of(item));
+        Location source = makeLocation(1L, "Delhi-Hub");
+        Location dest   = makeLocation(2L, "Mumbai-Hub");
+        Product product = makeProduct(1L, "HSD Diesel");
 
-        when(shiftService.findById(10L)).thenReturn(shift);
-        when(locationService.findById(2L)).thenReturn(destLoc);
+        OrderCreateDto dto = new OrderCreateDto(
+                "Delhi-Hub", "Mumbai-Hub", LocalDate.now(), LocalTime.of(8, 0), LocalTime.of(16, 0),
+                List.of(new OrderCreateDto.ItemDto(1L, new BigDecimal("100.00"))));
+
+        when(locationService.findByName("Delhi-Hub")).thenReturn(source);
+        when(locationService.findByName("Mumbai-Hub")).thenReturn(dest);
         when(productService.findById(1L)).thenReturn(product);
-        when(inventoryService.findByLocationId(1L)).thenReturn(List.of(srcInv));
-        when(orderPersistence.save(order)).thenReturn(order);
+        when(orderPersistence.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Order result = orderService.create(10L, 1L, 2L, order);
+        Order result = orderService.create(dto);
 
-        assertThat(result.getShift()).isEqualTo(shift);
-        assertThat(result.getLocation()).isEqualTo(destLoc);
+        assertThat(result.getSourceLocation()).isEqualTo(source);
+        assertThat(result.getDestinationLocation()).isEqualTo(dest);
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.PENDING);
         verify(productService).findById(1L);
     }
 
     @Test
-    void create_productNotAtSourceLocation_throws400() {
-        Shift shift      = makeShiftForUser(10L);
-        Location destLoc = makeLocation(2L, "Mumbai-Hub");
-        Product product  = makeProduct(99L, "Unknown Product");
-        OrderItem item   = new OrderItem(99L, new BigDecimal("50.00"));
-        Order order      = new Order(List.of(item));
-
-        when(shiftService.findById(10L)).thenReturn(shift);
-        when(locationService.findById(2L)).thenReturn(destLoc);
-        when(productService.findById(99L)).thenReturn(product);
-        when(inventoryService.findByLocationId(1L)).thenReturn(List.of());
-
-        assertThatThrownBy(() -> orderService.create(10L, 1L, 2L, order))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("not available");
-    }
-
-    @Test
-    void create_insufficientQuantityAtSource_throws400() {
-        Shift shift      = makeShiftForUser(10L);
-        Location destLoc = makeLocation(2L, "Mumbai-Hub");
-        Product product  = makeProduct(1L, "HSD Diesel");
-        Inventory srcInv = mockInventory(1L, new BigDecimal("50.00"));
-        OrderItem item   = new OrderItem(1L, new BigDecimal("200.00"));
-        Order order      = new Order(List.of(item));
-
-        when(shiftService.findById(10L)).thenReturn(shift);
-        when(locationService.findById(2L)).thenReturn(destLoc);
-        when(productService.findById(1L)).thenReturn(product);
-        when(inventoryService.findByLocationId(1L)).thenReturn(List.of(srcInv));
-
-        assertThatThrownBy(() -> orderService.create(10L, 1L, 2L, order))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Insufficient quantity");
-    }
-
-    @Test
     void create_multipleProductsInOneOrder_allResolved() {
-        Shift shift      = makeShiftForUser(10L);
-        Location destLoc = makeLocation(2L, "Pune-Hub");
-        Product diesel   = makeProduct(1L, "HSD Diesel");
-        Product petrol   = makeProduct(2L, "MS Petrol");
-        Inventory srcDiesel = mockInventory(1L, new BigDecimal("500.00"));
-        Inventory srcPetrol = mockInventory(2L, new BigDecimal("500.00"));
+        Location source = makeLocation(1L, "Delhi-Hub");
+        Location dest   = makeLocation(2L, "Pune-Hub");
+        Product diesel  = makeProduct(1L, "HSD Diesel");
+        Product petrol  = makeProduct(2L, "MS Petrol");
 
-        OrderItem dieselItem = new OrderItem(1L, new BigDecimal("100.00"));
-        OrderItem petrolItem = new OrderItem(2L, new BigDecimal("150.00"));
-        Order order = new Order(List.of(dieselItem, petrolItem));
+        OrderCreateDto dto = new OrderCreateDto(
+                "Delhi-Hub", "Pune-Hub", LocalDate.now(), LocalTime.of(8, 0), LocalTime.of(16, 0),
+                List.of(
+                        new OrderCreateDto.ItemDto(1L, new BigDecimal("100.00")),
+                        new OrderCreateDto.ItemDto(2L, new BigDecimal("150.00"))));
 
-        when(shiftService.findById(10L)).thenReturn(shift);
-        when(locationService.findById(2L)).thenReturn(destLoc);
+        when(locationService.findByName("Delhi-Hub")).thenReturn(source);
+        when(locationService.findByName("Pune-Hub")).thenReturn(dest);
         when(productService.findById(1L)).thenReturn(diesel);
         when(productService.findById(2L)).thenReturn(petrol);
-        when(inventoryService.findByLocationId(1L)).thenReturn(List.of(srcDiesel, srcPetrol));
-        when(orderPersistence.save(order)).thenReturn(order);
+        when(orderPersistence.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Order result = orderService.create(10L, 1L, 2L, order);
+        Order result = orderService.create(dto);
 
         assertThat(result.getItems()).hasSize(2);
         verify(productService).findById(1L);
@@ -280,17 +252,15 @@ class OrderServiceTest {
     }
 
     @Test
-    void create_productNotFound_throwsResourceNotFoundException() {
-        Shift shift      = makeShiftForUser(10L);
-        Location destLoc = makeLocation(2L, "Mumbai-Hub");
-        OrderItem item   = new OrderItem(99L, new BigDecimal("100.00"));
-        Order order      = new Order(List.of(item));
+    void create_locationNotFound_throwsResourceNotFoundException() {
+        OrderCreateDto dto = new OrderCreateDto(
+                "Unknown-Hub", "Mumbai-Hub", LocalDate.now(), LocalTime.of(8, 0), LocalTime.of(16, 0),
+                List.of(new OrderCreateDto.ItemDto(99L, new BigDecimal("100.00"))));
 
-        when(shiftService.findById(10L)).thenReturn(shift);
-        when(locationService.findById(2L)).thenReturn(destLoc);
-        when(productService.findById(99L)).thenThrow(new ResourceNotFoundException("Product", 99L));
+        when(locationService.findByName("Unknown-Hub"))
+                .thenThrow(new ResourceNotFoundException("Location 'Unknown-Hub'"));
 
-        assertThatThrownBy(() -> orderService.create(10L, 1L, 2L, order))
+        assertThatThrownBy(() -> orderService.create(dto))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -298,7 +268,7 @@ class OrderServiceTest {
 
     @Test
     void start_byOwner_success() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
         when(orderPersistence.save(order)).thenReturn(order);
 
@@ -309,7 +279,7 @@ class OrderServiceTest {
 
     @Test
     void start_byAdmin_success() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
         when(orderPersistence.save(order)).thenReturn(order);
 
@@ -320,7 +290,7 @@ class OrderServiceTest {
 
     @Test
     void start_notOwnerNotAdmin_throwsForbiddenException() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
 
         assertThatThrownBy(() -> orderService.start(1L, 99L, false))
@@ -328,21 +298,20 @@ class OrderServiceTest {
     }
 
     @Test
-    void start_notPending_throws400() {
-        Order order = makeOrder(10L, 1L);
-        order.start();
+    void start_notDispatched_throws400() {
+        Order order = makeOrder(1L);  // PENDING, not DISPATCHED
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
 
         assertThatThrownBy(() -> orderService.start(1L, 10L, false))
                 .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("PENDING");
+                .hasMessageContaining("DISPATCHED");
     }
 
     // ─── complete ─────────────────────────────────────────────────────────────
 
     @Test
     void complete_allItemsDelivered_success() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);
         order.start();
         order.getItems().get(0).markDelivered(new BigDecimal("100.00"));
 
@@ -357,7 +326,7 @@ class OrderServiceTest {
 
     @Test
     void complete_unrecordedDelivery_throws400() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);
         order.start();
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
 
@@ -368,7 +337,7 @@ class OrderServiceTest {
 
     @Test
     void complete_restocksDestinationInventory() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);
         order.start();
         order.getItems().get(0).markDelivered(new BigDecimal("80.00"));
 
@@ -390,7 +359,7 @@ class OrderServiceTest {
 
     @Test
     void complete_notInProgress_throws400() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);  // DISPATCHED, not IN_PROGRESS
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
 
         assertThatThrownBy(() -> orderService.complete(1L, 10L, false))
@@ -402,7 +371,7 @@ class OrderServiceTest {
 
     @Test
     void fail_inProgressOrder_success() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);
         order.start();
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
         when(orderPersistence.save(order)).thenReturn(order);
@@ -411,11 +380,12 @@ class OrderServiceTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.FAILED);
         assertThat(order.getFailureReason()).isEqualTo("Customer not home");
+        verify(allocationService).returnAllByShiftId(order.getShift().getId());
     }
 
     @Test
     void fail_notInProgress_throws400() {
-        Order order = makeOrder(10L, 1L);
+        Order order = makeDispatchedOrder(1L, 10L);  // DISPATCHED, not IN_PROGRESS
         when(orderPersistence.findById(1L)).thenReturn(Optional.of(order));
 
         assertThatThrownBy(() -> orderService.fail(1L, "reason", 10L, false))
@@ -427,7 +397,7 @@ class OrderServiceTest {
 
     @Test
     void delete_success() {
-        when(orderPersistence.findById(1L)).thenReturn(Optional.of(makeOrder(10L, 1L)));
+        when(orderPersistence.findById(1L)).thenReturn(Optional.of(makeOrder(1L)));
 
         orderService.delete(1L);
 
@@ -442,114 +412,4 @@ class OrderServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
-    // ─── planVehicleAssignments helpers ───────────────────────────────────────
-
-    /** Creates a Shift with a vehicle of the given capacity — ready for fresh assignment. */
-    private Shift makeShiftWithVehicle(Long shiftId, Long driverId, BigDecimal vehicleCapacity) {
-        Driver driver = makeDriver(driverId, makeUser(driverId));
-        Vehicle vehicle = new Vehicle("MH-" + String.format("%02d", shiftId), "Tanker", vehicleCapacity);
-        ReflectionTestUtils.setField(vehicle, "id", shiftId * 100);
-
-        Shift shift = new Shift(LocalDate.now(), LocalTime.of(8, 0), LocalTime.of(16, 0));
-        ReflectionTestUtils.setField(shift, "id", shiftId);
-        shift.assignDriver(driver);
-        shift.assignVehicle(vehicle);
-        return shift;
-    }
-
-    // ─── planVehicleAssignments — scenario 1: multi-vehicle split ─────────────
-
-    @Test
-    void planVehicleAssignments_quantityFitsOneVehicle_singleAssignment() {
-        // 800L requested, vehicle capacity 1000L → one vehicle suffices
-        Shift fresh = makeShiftWithVehicle(1L, 1L, new BigDecimal("1000"));
-
-        List<VehicleAssignment> result = orderService.planVehicleAssignments(
-                new BigDecimal("800"), List.of(), List.of(fresh));
-
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).shiftId()).isEqualTo(1L);
-        assertThat(result.get(0).quantity()).isEqualByComparingTo("800");
-    }
-
-    @Test
-    void planVehicleAssignments_exceedsOneVehicle_splitsAcrossTwo() {
-        // 1800L requested, two vehicles of 1000L each → [1000, 800]
-        // Arjun Sharma drives first tanker, Rahul Gupta drives second
-        Shift arjunShift = makeShiftWithVehicle(1L, 1L, new BigDecimal("1000"));
-        Shift rahulShift = makeShiftWithVehicle(2L, 2L, new BigDecimal("1000"));
-
-        List<VehicleAssignment> result = orderService.planVehicleAssignments(
-                new BigDecimal("1800"), List.of(), List.of(arjunShift, rahulShift));
-
-        assertThat(result).hasSize(2);
-        assertThat(result.get(0).shiftId()).isEqualTo(1L);
-        assertThat(result.get(0).quantity()).isEqualByComparingTo("1000");
-        assertThat(result.get(1).shiftId()).isEqualTo(2L);
-        assertThat(result.get(1).quantity()).isEqualByComparingTo("800");
-    }
-
-    @Test
-    void planVehicleAssignments_needs3Vehicles_eachCarriesItsShare() {
-        // 2200L across three 1000L tankers → [1000, 1000, 200]
-        Shift arjun  = makeShiftWithVehicle(1L, 1L, new BigDecimal("1000"));
-        Shift rahul  = makeShiftWithVehicle(2L, 2L, new BigDecimal("1000"));
-        Shift vikram = makeShiftWithVehicle(3L, 3L, new BigDecimal("1000"));
-
-        List<VehicleAssignment> result = orderService.planVehicleAssignments(
-                new BigDecimal("2200"), List.of(), List.of(arjun, rahul, vikram));
-
-        assertThat(result).hasSize(3);
-        assertThat(result.get(0).quantity()).isEqualByComparingTo("1000");
-        assertThat(result.get(1).quantity()).isEqualByComparingTo("1000");
-        assertThat(result.get(2).quantity()).isEqualByComparingTo("200");
-    }
-
-    @Test
-    void planVehicleAssignments_insufficientVehicles_throws400() {
-        // Only 1000L of vehicle capacity available, but 2000L ordered
-        Shift arjun = makeShiftWithVehicle(1L, 1L, new BigDecimal("1000"));
-
-        assertThatThrownBy(() -> orderService.planVehicleAssignments(
-                new BigDecimal("2000"), List.of(), List.of(arjun)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Insufficient vehicles");
-    }
-
-    // ─── planVehicleAssignments — scenario 2: co-loading optimisation ─────────
-
-    @Test
-    void planVehicleAssignments_coLoadFillsVehicle_noFreshVehicleNeeded() {
-        // driver1 already delivering petrol Mumbai→Nashik; vehicle capacity 1000L,
-        // 500L already loaded → 500L remaining.
-        // New order2: 300L petrol Mumbai→Nashik → fits entirely in driver1's vehicle.
-        CoLoadOpportunity driver1Vehicle = new CoLoadOpportunity(10L, new BigDecimal("500"));
-
-        List<VehicleAssignment> result = orderService.planVehicleAssignments(
-                new BigDecimal("300"), List.of(driver1Vehicle), List.of());
-
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).shiftId()).isEqualTo(10L);
-        assertThat(result.get(0).quantity()).isEqualByComparingTo("300");
-    }
-
-    @Test
-    void planVehicleAssignments_coLoadMaximisesUtilisation_remainderGoesToFreshVehicle() {
-        // driver1: 500L remaining on in-flight vehicle (capacity 1000, already has 500L).
-        // New order2: 1100L → fill driver1's vehicle to capacity (500L) first,
-        // then assign the remaining 600L to a fresh vehicle.
-        CoLoadOpportunity driver1Vehicle = new CoLoadOpportunity(10L, new BigDecimal("500"));
-        Shift freshShift = makeShiftWithVehicle(20L, 2L, new BigDecimal("1000"));
-
-        List<VehicleAssignment> result = orderService.planVehicleAssignments(
-                new BigDecimal("1100"), List.of(driver1Vehicle), List.of(freshShift));
-
-        assertThat(result).hasSize(2);
-        // co-load vehicle gets filled to its limit first
-        assertThat(result.get(0).shiftId()).isEqualTo(10L);
-        assertThat(result.get(0).quantity()).isEqualByComparingTo("500");
-        // remainder flows to the fresh vehicle
-        assertThat(result.get(1).shiftId()).isEqualTo(20L);
-        assertThat(result.get(1).quantity()).isEqualByComparingTo("600");
-    }
 }

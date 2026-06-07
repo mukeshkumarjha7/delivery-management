@@ -17,6 +17,8 @@ public interface InventoryPersistence {
 
     List<Inventory> findByLocationId(Long locationId);
 
+    Optional<Inventory> findByLocationIdAndProductId(Long locationId, Long productId);
+
     Inventory save(Inventory inventory);
 
     void delete(Long id);

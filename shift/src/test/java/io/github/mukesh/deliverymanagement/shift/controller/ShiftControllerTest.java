@@ -66,35 +66,21 @@ class ShiftControllerTest {
     @Test
     void findByDriverId_returnsList() {
         when(shiftService.findByDriverId(1L)).thenReturn(List.of(makeShift()));
-        assertThat(controller.findByDriverId(1L).getStatusCode().value()).isEqualTo(200);
+        assertThat(controller.findByDriverId(1L, null, null, null).getStatusCode().value()).isEqualTo(200);
     }
 
     @Test
     void create_asAdmin_returns201() {
         Shift s = makeShift();
-        when(shiftService.create(1L, null, s)).thenReturn(s);
-        assertThat(controller.create(adminReq(), 1L, null, s).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        when(shiftService.create(1L, s)).thenReturn(s);
+        assertThat(controller.create(adminReq(), 1L, s).getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
     @Test
     void create_asDriver_throwsForbidden() {
         HttpServletRequest req = mock(HttpServletRequest.class);
         when(req.getAttribute("currentUserRole")).thenReturn("DRIVER");
-        assertThatThrownBy(() -> controller.create(req, 1L, null, makeShift()))
-                .isInstanceOf(ForbiddenException.class);
-    }
-
-    @Test
-    void allocateVehicle_asAdmin_returns200() {
-        when(shiftService.allocateVehicle(1L, 5L)).thenReturn(makeShift());
-        assertThat(controller.allocateVehicle(adminReq(), 1L, 5L).getStatusCode().value()).isEqualTo(200);
-    }
-
-    @Test
-    void allocateVehicle_asDriver_throwsForbidden() {
-        HttpServletRequest req = mock(HttpServletRequest.class);
-        when(req.getAttribute("currentUserRole")).thenReturn("DRIVER");
-        assertThatThrownBy(() -> controller.allocateVehicle(req, 1L, 5L))
+        assertThatThrownBy(() -> controller.create(req, 1L, makeShift()))
                 .isInstanceOf(ForbiddenException.class);
     }
 

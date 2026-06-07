@@ -36,6 +36,11 @@ public class InventoryPersistenceImpl implements InventoryPersistence {
     }
 
     @Override
+    public Optional<Inventory> findByLocationIdAndProductId(Long locationId, Long productId) {
+        return inventoryRepository.findByLocationIdAndProductId(locationId, productId);
+    }
+
+    @Override
     public Inventory save(Inventory inventory) {
         return inventoryRepository.save(inventory);
     }

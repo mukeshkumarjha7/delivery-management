@@ -1,6 +1,7 @@
 package io.github.mukesh.deliverymanagement.inventory.service;
 
 import io.github.mukesh.deliverymanagement.common.exception.ResourceNotFoundException;
+import io.github.mukesh.deliverymanagement.inventory.dto.InventoryBatchCreateDto;
 import io.github.mukesh.deliverymanagement.inventory.dto.InventoryTransactionDto;
 import io.github.mukesh.deliverymanagement.inventory.dto.LocationInventorySummaryDto;
 import io.github.mukesh.deliverymanagement.inventory.models.Inventory;
@@ -67,6 +68,37 @@ public class InventoryService {
         return inventoryPersistence.findByLocationId(locationId);
     }
 
+    /**
+     * Creates or restocks inventory for multiple products at one location in a single transaction.
+     * Existing entry → quantity is added (restock). Missing entry → new record created.
+     */
+    @Transactional
+    public List<Inventory> batchCreate(InventoryBatchCreateDto dto) {
+        if (dto.items() == null || dto.items().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "items must not be empty");
+        }
+        Location location = locationService.findById(dto.locationId());
+
+        return dto.items().stream().map(item -> {
+            if (item.quantityGallons().compareTo(BigDecimal.ZERO) < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Quantity cannot be negative for product " + item.productName());
+            }
+            Product product = productService.findOrCreateByName(item.productName());
+            return inventoryPersistence.findByLocationIdAndProductId(location.getId(), product.getId())
+                    .map(existing -> {
+                        existing.restock(item.quantityGallons());
+                        Inventory saved = inventoryPersistence.save(existing);
+                        inventoryTransactionPersistence.save(new InventoryTransaction(
+                                saved, InventoryTransactionType.RESTOCK,
+                                item.quantityGallons(), LocalDate.now(), "batch create"));
+                        return saved;
+                    })
+                    .orElseGet(() -> inventoryPersistence.save(
+                            new Inventory(location, product, item.quantityGallons())));
+        }).toList();
+    }
+
     @Transactional
     public Inventory create(Long locationId, Long productId, BigDecimal quantityGallons) {
         if (quantityGallons.compareTo(BigDecimal.ZERO) < 0) {
@@ -78,11 +110,23 @@ public class InventoryService {
         return inventoryPersistence.save(new Inventory(location, product, quantityGallons));
     }
 
+    /**
+     * Adds {@code amount} back to the inventory record and records a RESTOCK transaction.
+     * Called automatically when an allocation is returned (cargo not loaded / order failed).
+     *
+     * @throws ResponseStatusException 400 if {@code amount} ≤ 0
+     */
     @Transactional
     public Inventory restock(Long id, BigDecimal amount) {
         return restock(id, amount, null);
     }
 
+    /**
+     * Adds {@code amount} back to the inventory record, records a RESTOCK transaction,
+     * and attaches an optional audit note.
+     *
+     * @throws ResponseStatusException 400 if {@code amount} ≤ 0
+     */
     @Transactional
     public Inventory restock(Long id, BigDecimal amount, String note) {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
@@ -97,11 +141,27 @@ public class InventoryService {
         return saved;
     }
 
+    /**
+     * Atomically deducts {@code amount} from available inventory and records a DISPATCH transaction.
+     * Called from {@link io.github.mukesh.deliverymanagement.allocation.service.AllocationService#create}
+     * to reserve product stock when an allocation is created for a shift.
+     *
+     * @throws ResponseStatusException 400 if {@code amount} ≤ 0
+     * @throws ResponseStatusException 409 CONFLICT if current quantity is less than {@code amount}
+     */
     @Transactional
     public Inventory consume(Long id, BigDecimal amount) {
         return consume(id, amount, null);
     }
 
+    /**
+     * Atomically deducts {@code amount} from available inventory, records a DISPATCH transaction,
+     * and attaches an optional audit note.  The operation is rejected if stock is insufficient,
+     * ensuring inventory never goes negative.
+     *
+     * @throws ResponseStatusException 400 if {@code amount} ≤ 0
+     * @throws ResponseStatusException 409 CONFLICT if current quantity is less than {@code amount}
+     */
     @Transactional
     public Inventory consume(Long id, BigDecimal amount, String note) {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {

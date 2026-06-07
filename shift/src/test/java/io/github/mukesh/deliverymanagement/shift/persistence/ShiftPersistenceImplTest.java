@@ -67,13 +67,6 @@ class ShiftPersistenceImplTest {
     }
 
     @Test
-    void vehicleAlreadyBookedOnDate_delegatesToRepository() {
-        LocalDate date = LocalDate.now();
-        when(shiftRepository.existsByVehicleIdAndShiftDate(5L, date)).thenReturn(true);
-        assertThat(impl.vehicleAlreadyBookedOnDate(5L, date)).isTrue();
-    }
-
-    @Test
     void shiftExistsForDriverOnDate_delegatesToRepository() {
         LocalDate date = LocalDate.now();
         when(shiftRepository.existsByDriverIdAndShiftDate(1L, date)).thenReturn(false);

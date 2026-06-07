@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +33,11 @@ public class OrderPersistenceImpl implements OrderPersistence {
     }
 
     @Override
+    public List<Order> findByShiftIds(List<Long> shiftIds) {
+        return shiftIds.isEmpty() ? List.of() : orderRepository.findByShiftIdIn(shiftIds);
+    }
+
+    @Override
     public List<Order> findByDriverId(Long driverId) {
         return orderRepository.findByShift_DriverId(driverId);
     }
@@ -39,6 +45,16 @@ public class OrderPersistenceImpl implements OrderPersistence {
     @Override
     public List<Order> findByStatus(OrderStatus status) {
         return orderRepository.findByStatus(status);
+    }
+
+    @Override
+    public List<Order> findByDate(LocalDate date) {
+        return orderRepository.findByRequestedDate(date);
+    }
+
+    @Override
+    public boolean hasActiveOrderForDriver(Long driverId) {
+        return orderRepository.existsByShift_DriverIdAndStatus(driverId, OrderStatus.IN_PROGRESS);
     }
 
     @Override

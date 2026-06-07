@@ -9,6 +9,7 @@ import io.github.mukesh.deliverymanagement.shift.service.ShiftService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -37,13 +39,37 @@ public class ShiftController extends AuthenticatedApiController {
                 PagedResponse.of(shiftService.findAll(PageRequest.of(pageNumber, offset)))));
     }
 
+    /** GET /api/shifts/date?date=2026-06-07 — all non-cancelled shifts for a calendar date. */
+    @GetMapping("/date")
+    public ResponseEntity<ApiResponse<List<Shift>>> findByDate(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ResponseEntity.ok(ApiResponse.ok(shiftService.findByShiftDate(date)));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<Shift>> findById(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok(shiftService.findById(id)));
     }
 
+    /**
+     * GET /api/shifts/driver/{driverId}              — all shifts for driver (career history)
+     * GET /api/shifts/driver/{driverId}?date=...     — shift on a specific date
+     * GET /api/shifts/driver/{driverId}?year=&month= — all shifts in a calendar month
+     */
     @GetMapping("/driver/{driverId}")
-    public ResponseEntity<ApiResponse<List<Shift>>> findByDriverId(@PathVariable Long driverId) {
+    public ResponseEntity<?> findByDriverId(
+            @PathVariable Long driverId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        if (date != null) {
+            return ResponseEntity.ok(ApiResponse.ok(
+                    shiftService.findByDriverIdAndDate(driverId, date).orElse(null)));
+        }
+        if (year != null && month != null) {
+            return ResponseEntity.ok(ApiResponse.ok(
+                    shiftService.findByDriverIdAndMonth(driverId, year, month)));
+        }
         return ResponseEntity.ok(ApiResponse.ok(shiftService.findByDriverId(driverId)));
     }
 
@@ -51,20 +77,10 @@ public class ShiftController extends AuthenticatedApiController {
     public ResponseEntity<ApiResponse<Shift>> create(
             HttpServletRequest request,
             @RequestParam Long driverId,
-            @RequestParam(required = false) Long vehicleId,
             @RequestBody Shift shift) {
         assertAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created(shiftService.create(driverId, vehicleId, shift)));
-    }
-
-    @PostMapping("/{id}/vehicle")
-    public ResponseEntity<ApiResponse<Shift>> allocateVehicle(
-            HttpServletRequest request,
-            @PathVariable Long id,
-            @RequestParam Long vehicleId) {
-        assertAdmin(request);
-        return ResponseEntity.ok(ApiResponse.ok("Vehicle allocated", shiftService.allocateVehicle(id, vehicleId)));
+                .body(ApiResponse.created(shiftService.create(driverId, shift)));
     }
 
     @PostMapping("/populate")
@@ -75,8 +91,6 @@ public class ShiftController extends AuthenticatedApiController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(shiftService.populateMonthlyShifts(populateRequest)));
     }
-
-    // driver operations — assigned driver or admin only
 
     @PostMapping("/{id}/start")
     public ResponseEntity<ApiResponse<Shift>> start(

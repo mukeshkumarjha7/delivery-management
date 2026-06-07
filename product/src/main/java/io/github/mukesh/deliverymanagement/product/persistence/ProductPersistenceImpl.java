@@ -30,6 +30,11 @@ public class ProductPersistenceImpl implements ProductPersistence {
     }
 
     @Override
+    public Optional<Product> findByName(String name) {
+        return productRepository.findByName(name);
+    }
+
+    @Override
     public Product save(Product product) {
         return productRepository.save(product);
     }

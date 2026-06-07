@@ -1,0 +1,488 @@
+{
+  "info": {
+    "name": "Fleet Panda — Delivery Management",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_description": "Base URL: http://localhost:8080. Authentication: add X-User-Id header (admin userId=1, driver userId=2..6 from mock data). All routes under /api."
+  },
+  "variable": [
+    { "key": "base", "value": "http://localhost:8080/api" },
+    { "key": "adminId", "value": "1" },
+    { "key": "driverId", "value": "2" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Sign In",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/auth/signin",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"email\": \"rajesh.kumar@gmail.com\", \"password\": \"password\" }" }
+          }
+        },
+        {
+          "name": "Sign Out",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/auth/signout",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Locations",
+      "item": [
+        {
+          "name": "List locations",
+          "request": { "method": "GET", "url": "{{base}}/locations?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get location by ID",
+          "request": { "method": "GET", "url": "{{base}}/locations/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create location (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/locations",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Hyderabad Terminal\", \"address\": \"HPCL Depot, Sanathnagar, Hyderabad\", \"type\": \"TERMINAL\", \"latitude\": 17.385044, \"longitude\": 78.486671 }" }
+          }
+        },
+        {
+          "name": "Update location (admin)",
+          "request": {
+            "method": "PUT", "url": "{{base}}/locations/1",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Mumbai Terminal\", \"address\": \"BPCL Depot, Mahul, Mumbai, MH\", \"type\": \"TERMINAL\", \"latitude\": 19.076, \"longitude\": 72.8777 }" }
+          }
+        },
+        {
+          "name": "Delete location (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/locations/7", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "List products",
+          "request": { "method": "GET", "url": "{{base}}/products?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get product by ID",
+          "request": { "method": "GET", "url": "{{base}}/products/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create product (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/products",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"CNG\", \"description\": \"Compressed Natural Gas\" }" }
+          }
+        },
+        {
+          "name": "Update product (admin)",
+          "request": {
+            "method": "PUT", "url": "{{base}}/products/1",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Diesel\", \"description\": \"High-speed diesel (HSD)\" }" }
+          }
+        },
+        {
+          "name": "Delete product (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/products/3", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Vehicles",
+      "item": [
+        {
+          "name": "List vehicles",
+          "request": { "method": "GET", "url": "{{base}}/vehicles?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get vehicle by ID",
+          "request": { "method": "GET", "url": "{{base}}/vehicles/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create vehicle (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/vehicles",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"plateNumber\": \"KA05XY9999\", \"model\": \"Tata LPT 1518\", \"capacity\": 9000.00, \"status\": \"AVAILABLE\" }" }
+          }
+        },
+        {
+          "name": "Delete vehicle (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/vehicles/5", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Drivers",
+      "item": [
+        {
+          "name": "List drivers",
+          "request": { "method": "GET", "url": "{{base}}/drivers?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get driver by ID",
+          "request": { "method": "GET", "url": "{{base}}/drivers/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create driver (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/drivers?userId=7",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Deepak Joshi\", \"licenseNumber\": \"RJ-LIC-006\", \"phone\": \"9821006006\" }" }
+          }
+        },
+        {
+          "name": "Update driver (admin)",
+          "request": {
+            "method": "PUT", "url": "{{base}}/drivers/1",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Arjun Sharma\", \"licenseNumber\": \"MH-LIC-001\", \"phone\": \"9821001001\", \"status\": \"ACTIVE\" }" }
+          }
+        },
+        {
+          "name": "Delete driver (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/drivers/6", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Driver Assignments",
+      "item": [
+        {
+          "name": "Assign driver to location (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/driver-assignments",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"locationId\": 1, \"driverId\": 2 }" }
+          }
+        },
+        {
+          "name": "Drivers assigned to location",
+          "request": { "method": "GET", "url": "{{base}}/driver-assignments/location/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Shifts",
+      "item": [
+        {
+          "name": "List all shifts (paginated)",
+          "request": { "method": "GET", "url": "{{base}}/shifts?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Shifts on a date",
+          "request": { "method": "GET", "url": "{{base}}/shifts/date?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get shift by ID",
+          "request": { "method": "GET", "url": "{{base}}/shifts/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Driver shifts — all",
+          "request": { "method": "GET", "url": "{{base}}/shifts/driver/1", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Driver shifts — by date",
+          "request": { "method": "GET", "url": "{{base}}/shifts/driver/1?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Driver shifts — by month",
+          "request": { "method": "GET", "url": "{{base}}/shifts/driver/1?year=2026&month=6", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Create shift (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/shifts?driverId=1",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"shiftDate\": \"2026-07-01\", \"startTime\": \"07:00\", \"endTime\": \"17:00\" }" }
+          }
+        },
+        {
+          "name": "Populate monthly shifts (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/shifts/populate",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"driverId\": 1, \"year\": 2026, \"month\": 7, \"startTime\": \"07:00\", \"endTime\": \"17:00\", \"offDays\": [\"THURSDAY\", \"FRIDAY\"] }" }
+          }
+        },
+        {
+          "name": "Start shift",
+          "request": { "method": "POST", "url": "{{base}}/shifts/1/start", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Complete shift",
+          "request": { "method": "POST", "url": "{{base}}/shifts/1/complete", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Cancel shift",
+          "request": { "method": "POST", "url": "{{base}}/shifts/1/cancel", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Delete shift (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/shifts/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Inventory",
+      "item": [
+        {
+          "name": "List inventory (paginated)",
+          "request": { "method": "GET", "url": "{{base}}/inventory?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get inventory by ID",
+          "request": { "method": "GET", "url": "{{base}}/inventory/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Inventory by location",
+          "request": { "method": "GET", "url": "{{base}}/inventory/location/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Inventory summary",
+          "request": { "method": "GET", "url": "{{base}}/inventory/summary", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create inventory (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/inventory?locationId=1&productId=1",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"quantityGallons\": 5000 }" }
+          }
+        },
+        {
+          "name": "Batch create / restock inventory (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/inventory/batch",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"locationId\": 1, \"items\": [ { \"productName\": \"Diesel\", \"quantityGallons\": 10000 }, { \"productName\": \"CNG\", \"quantityGallons\": 2000 } ] }" }
+          }
+        },
+        {
+          "name": "Restock inventory (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/inventory/1/restock",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"amount\": 5000, \"note\": \"Monthly top-up\" }" }
+          }
+        },
+        {
+          "name": "Consume inventory (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/inventory/1/consume",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"amount\": 1000, \"note\": \"Manual deduction\" }" }
+          }
+        },
+        {
+          "name": "Inventory transactions",
+          "request": { "method": "GET", "url": "{{base}}/inventory/1/transactions?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Delete inventory (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/inventory/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Allocations",
+      "item": [
+        {
+          "name": "List allocations (paginated)",
+          "request": { "method": "GET", "url": "{{base}}/allocations?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get allocation by ID",
+          "request": { "method": "GET", "url": "{{base}}/allocations/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Allocations for shift",
+          "request": { "method": "GET", "url": "{{base}}/allocations/shift/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create allocation (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/allocations?shiftId=1&inventoryId=1",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"allocatedQuantity\": 5000 }" }
+          }
+        },
+        {
+          "name": "Mark allocation loaded (driver)",
+          "request": { "method": "POST", "url": "{{base}}/allocations/1/load", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Return allocation (admin)",
+          "request": { "method": "POST", "url": "{{base}}/allocations/1/return", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Delete allocation (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/allocations/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "List orders (paginated)",
+          "request": { "method": "GET", "url": "{{base}}/orders?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Orders by date",
+          "request": { "method": "GET", "url": "{{base}}/orders?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get order by ID",
+          "request": { "method": "GET", "url": "{{base}}/orders/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Orders by driver",
+          "request": { "method": "GET", "url": "{{base}}/orders/driver/1", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Driver schedule",
+          "request": { "method": "GET", "url": "{{base}}/orders/driver/1/schedule", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Pending orders",
+          "request": { "method": "GET", "url": "{{base}}/orders/pending", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create + dispatch order (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/orders",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"sourceName\": \"Mumbai Terminal\", \"destinationName\": \"Nashik Hub\", \"requestedDate\": \"2026-06-10\", \"requestedStartTime\": \"07:00\", \"requestedEndTime\": \"17:00\", \"items\": [ { \"productId\": 1, \"assignedQuantity\": 5000 } ] }" }
+          }
+        },
+        {
+          "name": "Dispatch pending order (admin)",
+          "request": { "method": "POST", "url": "{{base}}/orders/1/dispatch", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Mark order loaded (driver)",
+          "request": { "method": "POST", "url": "{{base}}/orders/1/load", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Start order (driver)",
+          "request": { "method": "POST", "url": "{{base}}/orders/1/start", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Complete order (driver)",
+          "request": { "method": "POST", "url": "{{base}}/orders/1/complete", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        },
+        {
+          "name": "Fail order (driver/admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/orders/1/fail",
+            "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"reason\": \"Vehicle breakdown\" }" }
+          }
+        },
+        {
+          "name": "Order current location",
+          "request": { "method": "GET", "url": "{{base}}/orders/1/location", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Delete order (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/orders/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Routes",
+      "item": [
+        {
+          "name": "List routes (paginated)",
+          "request": { "method": "GET", "url": "{{base}}/routes?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get route by ID",
+          "request": { "method": "GET", "url": "{{base}}/routes/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create route (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/routes",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Mumbai–Delhi Direct\", \"sourceId\": 1, \"hubId\": 2, \"terminalId\": 6 }" }
+          }
+        },
+        {
+          "name": "Available drivers for route",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/routes/1/drivers?shiftDate=2026-06-10&startTime=07:00&endTime=17:00",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
+          }
+        },
+        {
+          "name": "Available drivers (by source + dest ID)",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/routes/drivers/available?sourceLocationId=1&destinationLocationId=2&shiftDate=2026-06-10&startTime=07:00&endTime=17:00",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
+          }
+        },
+        {
+          "name": "Available vehicles for route",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/routes/1/vehicles/available?date=2026-06-10&startTime=07:00&endTime=17:00",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
+          }
+        },
+        {
+          "name": "Available vehicles (by source location)",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/routes/vehicles/available?sourceLocationId=1&date=2026-06-10&startTime=07:00&endTime=17:00",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
+          }
+        },
+        {
+          "name": "Delete route (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/routes/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Fleet",
+      "item": [
+        {
+          "name": "Fleet status (all drivers today)",
+          "request": { "method": "GET", "url": "{{base}}/fleet/status?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Fleet status (single driver)",
+          "request": { "method": "GET", "url": "{{base}}/fleet/status?date=2026-06-07&driverId=1", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+        }
+      ]
+    },
+    {
+      "name": "Tracking",
+      "item": [
+        {
+          "name": "Post tracking ping (driver)",
+          "request": {
+            "method": "POST", "url": "{{base}}/tracking/location",
+            "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"vehicleId\": 1, \"shiftId\": 1, \"latitude\": 19.2183, \"longitude\": 72.9781 }" }
+          }
+        }
+      ]
+    }
+  ]
+}

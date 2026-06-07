@@ -33,13 +33,7 @@ public class AllocationPersistenceImpl implements AllocationPersistence {
     }
 
     @Override
-    public boolean existsActiveAllocationForVehicle(Long vehicleId, LocalDate date, Long excludeShiftId) {
-        return allocationRepository.countActiveForVehicle(vehicleId, date,
-                List.of(AllocationStatus.PENDING, AllocationStatus.LOADED), excludeShiftId) > 0;
-    }
-
-    @Override
-    public boolean existsActiveAllocationForDriver(Long driverId, LocalDate date, Long excludeShiftId) {
+    public boolean hasConflictingAllocationOnDate(Long driverId, LocalDate date, Long excludeShiftId) {
         return allocationRepository.countActiveForDriver(driverId, date,
                 List.of(AllocationStatus.PENDING, AllocationStatus.LOADED), excludeShiftId) > 0;
     }
@@ -47,6 +41,11 @@ public class AllocationPersistenceImpl implements AllocationPersistence {
     @Override
     public Allocation save(Allocation allocation) {
         return allocationRepository.save(allocation);
+    }
+
+    @Override
+    public List<Allocation> saveAll(List<Allocation> allocations) {
+        return allocationRepository.saveAll(allocations);
     }
 
     @Override

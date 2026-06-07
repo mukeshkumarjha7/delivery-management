@@ -13,7 +13,7 @@ dependencies {
 	implementation project(':inventory')
 	implementation project(':allocation')
 	implementation project(':order')
-	implementation project(':gps')
+	implementation project(':tracking')
 	implementation project(':auth')
 	implementation project(':consignment')
 

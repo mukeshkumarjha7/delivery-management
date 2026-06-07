@@ -10,8 +10,6 @@ import io.github.mukesh.deliverymanagement.shift.models.Shift;
 import io.github.mukesh.deliverymanagement.shift.models.ShiftStatus;
 import io.github.mukesh.deliverymanagement.shift.persistence.ShiftPersistence;
 import io.github.mukesh.deliverymanagement.user.models.User;
-import io.github.mukesh.deliverymanagement.vehicle.models.Vehicle;
-import io.github.mukesh.deliverymanagement.vehicle.service.VehicleService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -22,7 +20,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -37,19 +34,14 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ShiftServiceTest {
 
-    @Mock
-    private ShiftPersistence shiftPersistence;
-    @Mock
-    private DriverService driverService;
-    @Mock
-    private VehicleService vehicleService;
+    @Mock private ShiftPersistence shiftPersistence;
+    @Mock private DriverService driverService;
 
-    @InjectMocks
-    private ShiftService shiftService;
+    @InjectMocks private ShiftService shiftService;
 
     private static final LocalDate TODAY = LocalDate.of(2026, 6, 6);
     private static final LocalTime START = LocalTime.of(8, 0);
-    private static final LocalTime END = LocalTime.of(16, 0);
+    private static final LocalTime END   = LocalTime.of(16, 0);
 
     private User makeUser(Long id) {
         User u = new User("d@test.com", "hash", UserRole.DRIVER);
@@ -62,12 +54,6 @@ class ShiftServiceTest {
         ReflectionTestUtils.setField(d, "id", id);
         d.assignUser(user);
         return d;
-    }
-
-    private Vehicle makeVehicle(Long id) {
-        Vehicle v = new Vehicle("PLT" + id, "Truck", new BigDecimal("5000"));
-        ReflectionTestUtils.setField(v, "id", id);
-        return v;
     }
 
     private Shift makeScheduledShift(Driver driver) {
@@ -129,33 +115,18 @@ class ShiftServiceTest {
     // ─── create ───────────────────────────────────────────────────────────────
 
     @Test
-    void create_withoutVehicle_success() {
+    void create_success() {
         Driver driver = makeDriver(1L, makeUser(10L));
         Shift shift = new Shift(TODAY, START, END);
         when(driverService.findById(1L)).thenReturn(driver);
         when(shiftPersistence.hasActiveShift(1L)).thenReturn(false);
+        when(shiftPersistence.shiftExistsForDriverOnDate(1L, TODAY)).thenReturn(false);
         when(shiftPersistence.save(any())).thenReturn(shift);
 
-        Shift result = shiftService.create(1L, null, shift);
+        Shift result = shiftService.create(1L, shift);
 
         assertThat(result).isNotNull();
         verify(shiftPersistence).save(shift);
-    }
-
-    @Test
-    void create_withVehicle_success() {
-        Driver driver = makeDriver(1L, makeUser(10L));
-        Vehicle vehicle = makeVehicle(5L);
-        Shift shift = new Shift(TODAY, START, END);
-        when(driverService.findById(1L)).thenReturn(driver);
-        when(shiftPersistence.hasActiveShift(1L)).thenReturn(false);
-        when(vehicleService.findById(5L)).thenReturn(vehicle);
-        when(shiftPersistence.vehicleAlreadyBookedOnDate(5L, TODAY)).thenReturn(false);
-        when(shiftPersistence.save(any())).thenReturn(shift);
-
-        Shift result = shiftService.create(1L, 5L, shift);
-
-        assertThat(result).isNotNull();
     }
 
     @Test
@@ -164,52 +135,21 @@ class ShiftServiceTest {
         when(driverService.findById(1L)).thenReturn(driver);
         when(shiftPersistence.hasActiveShift(1L)).thenReturn(true);
 
-        assertThatThrownBy(() -> shiftService.create(1L, null, new Shift(TODAY, START, END)))
+        assertThatThrownBy(() -> shiftService.create(1L, new Shift(TODAY, START, END)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("active shift");
     }
 
     @Test
-    void create_vehicleAlreadyBooked_throws409() {
+    void create_driverAlreadyHasShiftOnDate_throws409() {
         Driver driver = makeDriver(1L, makeUser(10L));
-        Vehicle vehicle = makeVehicle(5L);
         when(driverService.findById(1L)).thenReturn(driver);
         when(shiftPersistence.hasActiveShift(1L)).thenReturn(false);
-        when(vehicleService.findById(5L)).thenReturn(vehicle);
-        when(shiftPersistence.vehicleAlreadyBookedOnDate(5L, TODAY)).thenReturn(true);
+        when(shiftPersistence.shiftExistsForDriverOnDate(1L, TODAY)).thenReturn(true);
 
-        assertThatThrownBy(() -> shiftService.create(1L, 5L, new Shift(TODAY, START, END)))
+        assertThatThrownBy(() -> shiftService.create(1L, new Shift(TODAY, START, END)))
                 .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("already allocated");
-    }
-
-    // ─── allocateVehicle ──────────────────────────────────────────────────────
-
-    @Test
-    void allocateVehicle_success() {
-        Driver driver = makeDriver(1L, makeUser(10L));
-        Shift shift = makeScheduledShift(driver);
-        Vehicle vehicle = makeVehicle(5L);
-        when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
-        when(vehicleService.findById(5L)).thenReturn(vehicle);
-        when(shiftPersistence.vehicleAlreadyBookedOnDate(5L, TODAY)).thenReturn(false);
-        when(shiftPersistence.save(shift)).thenReturn(shift);
-
-        shiftService.allocateVehicle(1L, 5L);
-
-        assertThat(shift.getVehicle()).isEqualTo(vehicle);
-    }
-
-    @Test
-    void allocateVehicle_shiftNotScheduled_throws400() {
-        Driver driver = makeDriver(1L, makeUser(10L));
-        Shift shift = makeScheduledShift(driver);
-        shift.start();
-        when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
-
-        assertThatThrownBy(() -> shiftService.allocateVehicle(1L, 5L))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("SCHEDULED");
+                .hasMessageContaining("already has a shift");
     }
 
     // ─── start ────────────────────────────────────────────────────────────────
@@ -219,8 +159,6 @@ class ShiftServiceTest {
         User user = makeUser(10L);
         Driver driver = makeDriver(1L, user);
         Shift shift = makeScheduledShift(driver);
-        Vehicle vehicle = makeVehicle(5L);
-        shift.assignVehicle(vehicle);
         when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
         when(shiftPersistence.save(shift)).thenReturn(shift);
 
@@ -234,7 +172,6 @@ class ShiftServiceTest {
         User user = makeUser(10L);
         Driver driver = makeDriver(1L, user);
         Shift shift = makeScheduledShift(driver);
-        shift.assignVehicle(makeVehicle(5L));
         when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
         when(shiftPersistence.save(shift)).thenReturn(shift);
 
@@ -255,23 +192,10 @@ class ShiftServiceTest {
     }
 
     @Test
-    void start_noVehicle_throws400() {
-        User user = makeUser(10L);
-        Driver driver = makeDriver(1L, user);
-        Shift shift = makeScheduledShift(driver);
-        when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
-
-        assertThatThrownBy(() -> shiftService.start(1L, 10L, false))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("vehicle");
-    }
-
-    @Test
     void start_alreadyActive_throws400() {
         User user = makeUser(10L);
         Driver driver = makeDriver(1L, user);
         Shift shift = makeScheduledShift(driver);
-        shift.assignVehicle(makeVehicle(5L));
         shift.start();
         when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
 
@@ -287,7 +211,6 @@ class ShiftServiceTest {
         User user = makeUser(10L);
         Driver driver = makeDriver(1L, user);
         Shift shift = makeScheduledShift(driver);
-        shift.assignVehicle(makeVehicle(5L));
         shift.start();
         when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
         when(shiftPersistence.save(shift)).thenReturn(shift);
@@ -329,7 +252,6 @@ class ShiftServiceTest {
         User user = makeUser(10L);
         Driver driver = makeDriver(1L, user);
         Shift shift = makeScheduledShift(driver);
-        shift.assignVehicle(makeVehicle(5L));
         shift.start();
         when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
         when(shiftPersistence.save(shift)).thenReturn(shift);
@@ -344,7 +266,6 @@ class ShiftServiceTest {
         User user = makeUser(10L);
         Driver driver = makeDriver(1L, user);
         Shift shift = makeScheduledShift(driver);
-        shift.assignVehicle(makeVehicle(5L));
         shift.start();
         shift.complete();
         when(shiftPersistence.findById(1L)).thenReturn(Optional.of(shift));
@@ -358,7 +279,6 @@ class ShiftServiceTest {
 
     @Test
     void populateMonthlyShifts_allDriversHaveExactly2OffDaysPerWeek() {
-        // June 2026: 30 days, default off = THURSDAY + FRIDAY → 8 off, 22 working
         Driver driver = makeDriver(1L, makeUser(10L));
         when(driverService.findById(1L)).thenReturn(driver);
         when(shiftPersistence.shiftExistsForDriverOnDate(anyLong(), any())).thenReturn(false);
@@ -372,8 +292,6 @@ class ShiftServiceTest {
 
     @Test
     void populateMonthlyShifts_differentDriversGetDifferentOffDays() {
-        // Arjun Sharma: Monday + Tuesday off
-        // Rahul Gupta: Saturday + Sunday off
         Driver arjun = makeDriver(1L, makeUser(10L));
         Driver rahul = makeDriver(2L, makeUser(11L));
 
@@ -382,14 +300,12 @@ class ShiftServiceTest {
         when(shiftPersistence.shiftExistsForDriverOnDate(anyLong(), any())).thenReturn(false);
         when(shiftPersistence.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        // June 2026 starts Monday: Mon+Tue off = 5 Mon + 5 Tue = 10 off → 20 working days
         ShiftPopulateRequest req1 = new ShiftPopulateRequest(
                 1L, 2026, 6,
                 List.of(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.TUESDAY),
                 null, null, null);
         List<Shift> arjunShifts = shiftService.populateMonthlyShifts(req1);
 
-        // June 2026: Sat+Sun off = 4 Sat + 4 Sun = 8 off → 22 working days
         ShiftPopulateRequest req2 = new ShiftPopulateRequest(
                 2L, 2026, 6,
                 List.of(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY),
@@ -445,7 +361,6 @@ class ShiftServiceTest {
 
     @Test
     void populateMonthlyShifts_rotatingDefault_week1UsesBaseTime() {
-        // June 2026, Thu+Fri off. June 2 (Tuesday) is in week 1 → should use base 08:00-16:00
         Driver driver = makeDriver(1L, makeUser(10L));
         when(driverService.findById(1L)).thenReturn(driver);
         when(shiftPersistence.shiftExistsForDriverOnDate(anyLong(), any())).thenReturn(false);
@@ -453,10 +368,9 @@ class ShiftServiceTest {
 
         ShiftPopulateRequest req = new ShiftPopulateRequest(
                 1L, 2026, 6, null,
-                LocalTime.of(8, 0), LocalTime.of(16, 0), null);  // constantShift=null → rotating
+                LocalTime.of(8, 0), LocalTime.of(16, 0), null);
         List<Shift> created = shiftService.populateMonthlyShifts(req);
 
-        // June 1 (Mon) is week 1 — first working day with Thu+Fri off
         Shift firstShift = created.stream()
                 .filter(s -> s.getShiftDate().equals(LocalDate.of(2026, 6, 1)))
                 .findFirst().orElseThrow();
@@ -466,7 +380,6 @@ class ShiftServiceTest {
 
     @Test
     void populateMonthlyShifts_rotatingDefault_week2ShiftedBy2Hours() {
-        // June 8 (Monday) is day 8 → weekIndex = (8-1)/7 = 1 → +2h → 10:00-18:00
         Driver driver = makeDriver(1L, makeUser(10L));
         when(driverService.findById(1L)).thenReturn(driver);
         when(shiftPersistence.shiftExistsForDriverOnDate(anyLong(), any())).thenReturn(false);
@@ -486,7 +399,6 @@ class ShiftServiceTest {
 
     @Test
     void populateMonthlyShifts_rotatingDefault_week3ShiftedBy4Hours() {
-        // June 15 (Monday) is day 15 → weekIndex = (15-1)/7 = 2 → +4h → 12:00-20:00
         Driver driver = makeDriver(1L, makeUser(10L));
         when(driverService.findById(1L)).thenReturn(driver);
         when(shiftPersistence.shiftExistsForDriverOnDate(anyLong(), any())).thenReturn(false);
@@ -506,7 +418,6 @@ class ShiftServiceTest {
 
     @Test
     void populateMonthlyShifts_constantShift_allShiftsHaveSameTime() {
-        // With constantShift=true, every working day should have the same 08:00-16:00 window
         Driver driver = makeDriver(1L, makeUser(10L));
         when(driverService.findById(1L)).thenReturn(driver);
         when(shiftPersistence.shiftExistsForDriverOnDate(anyLong(), any())).thenReturn(false);
@@ -514,7 +425,7 @@ class ShiftServiceTest {
 
         ShiftPopulateRequest req = new ShiftPopulateRequest(
                 1L, 2026, 6, null,
-                LocalTime.of(8, 0), LocalTime.of(16, 0), true);  // constantShift=true
+                LocalTime.of(8, 0), LocalTime.of(16, 0), true);
         List<Shift> created = shiftService.populateMonthlyShifts(req);
 
         assertThat(created).isNotEmpty();
@@ -526,8 +437,6 @@ class ShiftServiceTest {
 
     @Test
     void populateMonthlyShifts_twoDriversSameDay_differentShiftTimes() {
-        // Vikram (week 2 = June 8, 08:00 base) gets 10:00-18:00 (rotating)
-        // Suresh (constantShift) gets 08:00-16:00 all month
         Driver vikram = makeDriver(1L, makeUser(10L));
         Driver suresh = makeDriver(2L, makeUser(11L));
 
@@ -538,15 +447,14 @@ class ShiftServiceTest {
 
         ShiftPopulateRequest vikramReq = new ShiftPopulateRequest(
                 1L, 2026, 6, null,
-                LocalTime.of(8, 0), LocalTime.of(16, 0), null);   // rotating
+                LocalTime.of(8, 0), LocalTime.of(16, 0), null);
         ShiftPopulateRequest sureshReq = new ShiftPopulateRequest(
                 2L, 2026, 6, null,
-                LocalTime.of(8, 0), LocalTime.of(16, 0), true);   // constant
+                LocalTime.of(8, 0), LocalTime.of(16, 0), true);
 
         List<Shift> vikramShifts = shiftService.populateMonthlyShifts(vikramReq);
         List<Shift> sureshShifts = shiftService.populateMonthlyShifts(sureshReq);
 
-        // On June 8 (week 2): Vikram works 10:00-18:00, Suresh works 08:00-16:00 → different shifts
         Shift vikramJune8 = vikramShifts.stream()
                 .filter(s -> s.getShiftDate().equals(LocalDate.of(2026, 6, 8)))
                 .findFirst().orElseThrow();

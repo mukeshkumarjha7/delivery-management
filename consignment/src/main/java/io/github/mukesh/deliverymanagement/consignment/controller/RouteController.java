@@ -6,8 +6,9 @@ import io.github.mukesh.deliverymanagement.common.response.PagedResponse;
 import io.github.mukesh.deliverymanagement.consignment.dto.RouteDto;
 import io.github.mukesh.deliverymanagement.consignment.service.RouteService;
 import io.github.mukesh.deliverymanagement.consignment.dto.AvailableDriverDto;
-import io.github.mukesh.deliverymanagement.consignment.models.driver_assignment.DriverAssignment;
 import io.github.mukesh.deliverymanagement.consignment.service.AvailableDriverService;
+import io.github.mukesh.deliverymanagement.consignment.service.VehicleAvailabilityService;
+import io.github.mukesh.deliverymanagement.vehicle.models.Vehicle;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -23,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -38,6 +38,9 @@ public class RouteController extends AuthenticatedApiController {
 
     @Autowired
     private AvailableDriverService availableDriverService;
+
+    @Autowired
+    private VehicleAvailabilityService vehicleAvailabilityService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<RouteDto>>> findAll(
@@ -70,21 +73,8 @@ public class RouteController extends AuthenticatedApiController {
     }
 
     /**
-     * POST /api/routes/location/{locationId}/driver/{driverId}
-     * Assigns a driver to a source or hub location.
-     */
-    @PostMapping("/location/{locationId}/driver/{driverId}")
-    public ResponseEntity<ApiResponse<DriverAssignment>> assignDriver(
-            HttpServletRequest request,
-            @PathVariable Long locationId,
-            @PathVariable Long driverId) {
-        assertAdmin(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created(routeService.assignDriverToLocation(locationId, driverId)));
-    }
-
-    /**
      * GET /api/routes/{id}/drivers?shiftDate=2024-06-10&startTime=08:00&endTime=16:00
+     * Returns available drivers per leg for the given route.
      */
     @GetMapping("/{id}/drivers")
     public ResponseEntity<ApiResponse<RouteDto>> availableDriversForRoute(
@@ -97,19 +87,55 @@ public class RouteController extends AuthenticatedApiController {
     }
 
     /**
-     * GET /api/routes/drivers/available
+     * GET /api/routes/drivers/available?sourceLocationId=1&destinationLocationId=3&shiftDate=...&startTime=...&endTime=...
+     * Returns available drivers for a direct leg from source to destination.
+     * Uses the same two-tier selection logic as GET /api/routes/{id}/drivers.
      */
     @GetMapping("/drivers/available")
     public ResponseEntity<ApiResponse<List<AvailableDriverDto>>> availableDrivers(
             @RequestParam Long sourceLocationId,
+            @RequestParam Long destinationLocationId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate shiftDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime startTime,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime endTime,
-            @RequestParam BigDecimal destLat,
-            @RequestParam BigDecimal destLon) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime endTime) {
         return ResponseEntity.ok(ApiResponse.ok(
                 availableDriverService.findAvailable(
-                        sourceLocationId, shiftDate, startTime, endTime, destLat, destLon)));
+                        sourceLocationId, destinationLocationId, shiftDate, startTime, endTime)));
+    }
+
+    /**
+     * GET /api/routes/{id}/vehicles/available?date=2024-06-10&startTime=08:00&endTime=16:00
+     *
+     * Returns vehicles available for a specific route's source location.
+     * For multi-day routes, leg=1 uses the route's source; leg=2 uses the hub.
+     * Defaults to leg 1 (source) when the leg param is omitted.
+     */
+    @GetMapping("/{id}/vehicles/available")
+    public ResponseEntity<ApiResponse<List<Vehicle>>> availableVehiclesForRoute(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "1") int leg,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime startTime,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime endTime) {
+        var route = routeService.findById(id);
+        var legSource = (leg == 2 && route.isMultiDay()) ? route.getHub() : route.getSource();
+        return ResponseEntity.ok(ApiResponse.ok(
+                vehicleAvailabilityService.findAvailable(legSource.getId(), date, startTime, endTime)));
+    }
+
+    /**
+     * GET /api/routes/vehicles/available
+     * Returns vehicles physically present at sourceLocationId (last trip ended there)
+     * and free during the requested time window (no overlapping trip on that date).
+     */
+    @GetMapping("/vehicles/available")
+    public ResponseEntity<ApiResponse<List<Vehicle>>> availableVehicles(
+            @RequestParam Long sourceLocationId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime startTime,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime endTime) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                vehicleAvailabilityService.findAvailable(sourceLocationId, date, startTime, endTime)));
     }
 
     @DeleteMapping("/{id}")

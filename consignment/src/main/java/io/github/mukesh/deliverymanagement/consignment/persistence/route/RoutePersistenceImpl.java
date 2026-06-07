@@ -25,6 +25,13 @@ public class RoutePersistenceImpl implements RoutePersistence {
     }
 
     @Override
+    public Optional<Route> findBySourceAndDestination(Long sourceId, Long destinationId) {
+        Optional<Route> byTerminal = routeRepository.findBySourceIdAndTerminalId(sourceId, destinationId);
+        if (byTerminal.isPresent()) return byTerminal;
+        return routeRepository.findBySourceIdAndHubId(sourceId, destinationId);
+    }
+
+    @Override
     public Route save(Route route) {
         return routeRepository.save(route);
     }

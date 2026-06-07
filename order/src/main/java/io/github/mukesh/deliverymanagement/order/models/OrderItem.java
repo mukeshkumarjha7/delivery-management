@@ -51,6 +51,11 @@ public class OrderItem extends BaseEntity {
         this.assignedQuantity = assignedQuantity;
     }
 
+    public OrderItem(Product product, BigDecimal assignedQuantity) {
+        this.product = product;
+        this.assignedQuantity = assignedQuantity;
+    }
+
     void assignToOrder(Order order) {
         this.order = order;
     }
