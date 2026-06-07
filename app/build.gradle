@@ -24,12 +24,19 @@ dependencies {
 	runtimeOnly 'org.postgresql:postgresql'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
-	testImplementation 'org.testcontainers:junit-jupiter'
-	testImplementation 'org.testcontainers:postgresql'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
+}
+
+tasks.register('seedDb') {
+	group = 'database'
+	description = 'Load mock data into the local database (requires app DB to be running and migrated).'
+	doLast {
+		exec {
+			commandLine './gradlew', ':app:bootRun', '--args=--spring.profiles.active=seed'
+		}
+	}
 }
