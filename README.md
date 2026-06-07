@@ -1,4 +1,4 @@
-# Delivery Management — FuelPanda
+# Delivery Management
 
 REST API for fuel logistics: fleet dispatch, driver scheduling, route planning, and real-time vehicle tracking.
 
