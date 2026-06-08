@@ -21,7 +21,7 @@ public class RoutePersistenceImpl implements RoutePersistence {
 
     @Override
     public Optional<Route> findById(Long id) {
-        return routeRepository.findById(id);
+        return routeRepository.findByIdWithLocations(id);
     }
 
     @Override

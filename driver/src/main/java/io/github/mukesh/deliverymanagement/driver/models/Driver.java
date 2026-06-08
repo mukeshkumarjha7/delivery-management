@@ -1,6 +1,7 @@
 package io.github.mukesh.deliverymanagement.driver.models;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
 import io.github.mukesh.deliverymanagement.user.models.User;
@@ -31,7 +32,11 @@ public class Driver extends BaseEntity {
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
+    @JsonIgnore
     private User user;
+
+    @Column(name = "user_id", insertable = false, updatable = false)
+    private Long userId;
 
     @Column(name = "hub_location_id")
     private Long hubLocationId;
@@ -71,6 +76,7 @@ public class Driver extends BaseEntity {
     public String getLicenseNumber() { return licenseNumber; }
     public String getPhone() { return phone; }
     public DriverStatus getStatus() { return status; }
-    public User getUser() { return user; }
+    @JsonIgnore public User getUser() { return user; }
+    public Long getUserId()           { return userId; }
     public Long getHubLocationId() { return hubLocationId; }
 }

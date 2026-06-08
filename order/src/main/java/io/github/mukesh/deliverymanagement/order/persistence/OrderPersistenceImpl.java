@@ -19,12 +19,12 @@ public class OrderPersistenceImpl implements OrderPersistence {
 
     @Override
     public Page<Order> findAll(Pageable pageable) {
-        return orderRepository.findAll(pageable);
+        return orderRepository.findAllWithDetails(pageable);
     }
 
     @Override
     public Optional<Order> findById(Long id) {
-        return orderRepository.findById(id);
+        return orderRepository.findByIdWithDetails(id);
     }
 
     @Override
@@ -39,17 +39,17 @@ public class OrderPersistenceImpl implements OrderPersistence {
 
     @Override
     public List<Order> findByDriverId(Long driverId) {
-        return orderRepository.findByShift_DriverId(driverId);
+        return orderRepository.findByDriverIdWithDetails(driverId);
     }
 
     @Override
     public List<Order> findByStatus(OrderStatus status) {
-        return orderRepository.findByStatus(status);
+        return orderRepository.findByStatusWithDetails(status);
     }
 
     @Override
     public List<Order> findByDate(LocalDate date) {
-        return orderRepository.findByRequestedDate(date);
+        return orderRepository.findByRequestedDateWithDetails(date);
     }
 
     @Override

@@ -73,6 +73,11 @@ public class OrderService extends BaseService {
     }
 
     @Transactional(readOnly = true)
+    public List<Order> findDispatched() {
+        return orderPersistence.findByStatus(OrderStatus.DISPATCHED);
+    }
+
+    @Transactional(readOnly = true)
     public List<DriverShiftScheduleDto> getDriverSchedule(Long driverId) {
         List<Shift> shifts = shiftService.findByDriverId(driverId).stream()
                 .sorted(Comparator.comparing(Shift::getShiftDate))
@@ -81,7 +86,7 @@ public class OrderService extends BaseService {
 
         List<Long> shiftIds = shifts.stream().map(Shift::getId).toList();
         Map<Long, List<Order>> ordersByShift = orderPersistence.findByShiftIds(shiftIds).stream()
-                .collect(Collectors.groupingBy(o -> o.getShift().getId()));
+                .collect(Collectors.groupingBy(Order::getShiftId));
 
         return shifts.stream()
                 .map(shift -> DriverShiftScheduleDto.from(
@@ -189,12 +194,7 @@ public class OrderService extends BaseService {
             assertAdmin(isAdmin);
         }
 
-        boolean hasUnrecorded = order.getItems().stream()
-                .anyMatch(item -> item.getDeliveredQuantity() == null);
-        if (hasUnrecorded) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "All items must have a delivered quantity recorded before completing");
-        }
+        order.getItems().forEach(item -> item.markDelivered(item.getAssignedQuantity()));
 
         order.complete();
 

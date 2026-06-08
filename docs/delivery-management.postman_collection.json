@@ -2,7 +2,7 @@
   "info": {
     "name": "Fleet Panda — Delivery Management",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_description": "Base URL: http://localhost:8080. Authentication: add X-User-Id header (admin userId=1, driver userId=2..6 from mock data). All routes under /api."
+    "_description": "base = http://localhost:8080/api (authenticated). Auth routes have no /api prefix. Admin routes add /admin after /api."
   },
   "variable": [
     { "key": "base", "value": "http://localhost:8080/api" },
@@ -17,7 +17,7 @@
           "name": "Sign In",
           "request": {
             "method": "POST",
-            "url": "{{base}}/auth/signin",
+            "url": "http://localhost:8080/signin",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{ \"email\": \"rajesh.kumar@gmail.com\", \"password\": \"password\" }" }
           }
@@ -26,9 +26,34 @@
           "name": "Sign Out",
           "request": {
             "method": "POST",
-            "url": "{{base}}/auth/signout",
+            "url": "http://localhost:8080/signout",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
           }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "List users (admin)",
+          "request": { "method": "GET", "url": "{{base}}/admin/users?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Get user by ID (admin)",
+          "request": { "method": "GET", "url": "{{base}}/admin/users/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+        },
+        {
+          "name": "Create user (admin)",
+          "request": {
+            "method": "POST", "url": "{{base}}/admin/users",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"email\": \"new.driver@gmail.com\", \"password\": \"password\", \"role\": \"DRIVER\" }" }
+          }
+        },
+        {
+          "name": "Delete user (admin)",
+          "request": { "method": "DELETE", "url": "{{base}}/admin/users/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         }
       ]
     },
@@ -37,7 +62,7 @@
       "item": [
         {
           "name": "List locations",
-          "request": { "method": "GET", "url": "{{base}}/locations?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/locations?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get location by ID",
@@ -48,7 +73,7 @@
           "request": {
             "method": "POST", "url": "{{base}}/locations",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{ \"name\": \"Hyderabad Terminal\", \"address\": \"HPCL Depot, Sanathnagar, Hyderabad\", \"type\": \"TERMINAL\", \"latitude\": 17.385044, \"longitude\": 78.486671 }" }
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Surat Terminal\", \"address\": \"HPCL Depot, Kim, Surat, GJ\", \"type\": \"TERMINAL\", \"latitude\": 21.170240, \"longitude\": 72.831062 }" }
           }
         },
         {
@@ -56,12 +81,12 @@
           "request": {
             "method": "PUT", "url": "{{base}}/locations/1",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{ \"name\": \"Mumbai Terminal\", \"address\": \"BPCL Depot, Mahul, Mumbai, MH\", \"type\": \"TERMINAL\", \"latitude\": 19.076, \"longitude\": 72.8777 }" }
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Mumbai Terminal\", \"address\": \"BPCL Depot, Mahul, Mumbai, MH\", \"type\": \"TERMINAL\", \"latitude\": 19.076000, \"longitude\": 72.877700 }" }
           }
         },
         {
           "name": "Delete location (admin)",
-          "request": { "method": "DELETE", "url": "{{base}}/locations/7", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "DELETE", "url": "{{base}}/locations/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         }
       ]
     },
@@ -70,7 +95,7 @@
       "item": [
         {
           "name": "List products",
-          "request": { "method": "GET", "url": "{{base}}/products?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/products?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get product by ID",
@@ -94,7 +119,7 @@
         },
         {
           "name": "Delete product (admin)",
-          "request": { "method": "DELETE", "url": "{{base}}/products/3", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "DELETE", "url": "{{base}}/products/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         }
       ]
     },
@@ -103,7 +128,7 @@
       "item": [
         {
           "name": "List vehicles",
-          "request": { "method": "GET", "url": "{{base}}/vehicles?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/vehicles?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get vehicle by ID",
@@ -118,8 +143,16 @@
           }
         },
         {
+          "name": "Update vehicle (admin)",
+          "request": {
+            "method": "PUT", "url": "{{base}}/vehicles/1",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"plateNumber\": \"MH12AB1234\", \"model\": \"Tata LPT 2518\", \"capacity\": 10000.00, \"status\": \"AVAILABLE\" }" }
+          }
+        },
+        {
           "name": "Delete vehicle (admin)",
-          "request": { "method": "DELETE", "url": "{{base}}/vehicles/5", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "DELETE", "url": "{{base}}/vehicles/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         }
       ]
     },
@@ -128,7 +161,7 @@
       "item": [
         {
           "name": "List drivers",
-          "request": { "method": "GET", "url": "{{base}}/drivers?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/drivers?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get driver by ID",
@@ -137,9 +170,9 @@
         {
           "name": "Create driver (admin)",
           "request": {
-            "method": "POST", "url": "{{base}}/drivers?userId=7",
+            "method": "POST", "url": "{{base}}/drivers?userId=2",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{ \"name\": \"Deepak Joshi\", \"licenseNumber\": \"RJ-LIC-006\", \"phone\": \"9821006006\" }" }
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Arjun Sharma\", \"licenseNumber\": \"MH-LIC-001\", \"phone\": \"9821001001\" }" }
           }
         },
         {
@@ -152,7 +185,7 @@
         },
         {
           "name": "Delete driver (admin)",
-          "request": { "method": "DELETE", "url": "{{base}}/drivers/6", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "DELETE", "url": "{{base}}/drivers/1", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         }
       ]
     },
@@ -164,7 +197,7 @@
           "request": {
             "method": "POST", "url": "{{base}}/driver-assignments",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{ \"locationId\": 1, \"driverId\": 2 }" }
+            "body": { "mode": "raw", "raw": "{ \"locationId\": 1, \"driverId\": 1 }" }
           }
         },
         {
@@ -178,11 +211,11 @@
       "item": [
         {
           "name": "List all shifts (paginated)",
-          "request": { "method": "GET", "url": "{{base}}/shifts?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/shifts?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Shifts on a date",
-          "request": { "method": "GET", "url": "{{base}}/shifts/date?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/shifts/date?date=2026-06-09", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get shift by ID",
@@ -194,7 +227,7 @@
         },
         {
           "name": "Driver shifts — by date",
-          "request": { "method": "GET", "url": "{{base}}/shifts/driver/1?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/shifts/driver/1?date=2026-06-09", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
         },
         {
           "name": "Driver shifts — by month",
@@ -205,7 +238,7 @@
           "request": {
             "method": "POST", "url": "{{base}}/shifts?driverId=1",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{ \"shiftDate\": \"2026-07-01\", \"startTime\": \"07:00\", \"endTime\": \"17:00\" }" }
+            "body": { "mode": "raw", "raw": "{ \"shiftDate\": \"2026-08-01\", \"startTime\": \"07:00\", \"endTime\": \"17:00\" }" }
           }
         },
         {
@@ -213,7 +246,7 @@
           "request": {
             "method": "POST", "url": "{{base}}/shifts/populate",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{ \"driverId\": 1, \"year\": 2026, \"month\": 7, \"startTime\": \"07:00\", \"endTime\": \"17:00\", \"offDays\": [\"THURSDAY\", \"FRIDAY\"] }" }
+            "body": { "mode": "raw", "raw": "{ \"driverId\": 1, \"year\": 2026, \"month\": 8, \"startTime\": \"07:00\", \"endTime\": \"17:00\", \"offDays\": [\"THURSDAY\", \"FRIDAY\"], \"constantShift\": false }" }
           }
         },
         {
@@ -239,7 +272,7 @@
       "item": [
         {
           "name": "List inventory (paginated)",
-          "request": { "method": "GET", "url": "{{base}}/inventory?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/inventory?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get inventory by ID",
@@ -266,7 +299,7 @@
           "request": {
             "method": "POST", "url": "{{base}}/inventory/batch",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{ \"locationId\": 1, \"items\": [ { \"productName\": \"Diesel\", \"quantityGallons\": 10000 }, { \"productName\": \"CNG\", \"quantityGallons\": 2000 } ] }" }
+            "body": { "mode": "raw", "raw": "{ \"locationId\": 1, \"items\": [ { \"productName\": \"Diesel\", \"quantityGallons\": 10000 }, { \"productName\": \"Petrol\", \"quantityGallons\": 5000 } ] }" }
           }
         },
         {
@@ -287,7 +320,7 @@
         },
         {
           "name": "Inventory transactions",
-          "request": { "method": "GET", "url": "{{base}}/inventory/1/transactions?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/inventory/1/transactions?date=2026-06-09", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Delete inventory (admin)",
@@ -300,7 +333,7 @@
       "item": [
         {
           "name": "List allocations (paginated)",
-          "request": { "method": "GET", "url": "{{base}}/allocations?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/allocations?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get allocation by ID",
@@ -337,11 +370,11 @@
       "item": [
         {
           "name": "List orders (paginated)",
-          "request": { "method": "GET", "url": "{{base}}/orders?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/orders?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Orders by date",
-          "request": { "method": "GET", "url": "{{base}}/orders?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/orders?date=2026-06-09", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get order by ID",
@@ -360,15 +393,15 @@
           "request": { "method": "GET", "url": "{{base}}/orders/pending", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
-          "name": "Create + dispatch order (admin)",
+          "name": "Create order (admin)",
           "request": {
             "method": "POST", "url": "{{base}}/orders",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{ \"sourceName\": \"Mumbai Terminal\", \"destinationName\": \"Nashik Hub\", \"requestedDate\": \"2026-06-10\", \"requestedStartTime\": \"07:00\", \"requestedEndTime\": \"17:00\", \"items\": [ { \"productId\": 1, \"assignedQuantity\": 5000 } ] }" }
+            "body": { "mode": "raw", "raw": "{ \"sourceName\": \"Mumbai Terminal\", \"destinationName\": \"Nashik Hub\", \"requestedDate\": \"2026-06-09\", \"requestedStartTime\": \"07:00\", \"requestedEndTime\": \"17:00\", \"items\": [ { \"productId\": 1, \"assignedQuantity\": 5000 } ] }" }
           }
         },
         {
-          "name": "Dispatch pending order (admin)",
+          "name": "Dispatch order (admin)",
           "request": { "method": "POST", "url": "{{base}}/orders/1/dispatch", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
@@ -406,7 +439,7 @@
       "item": [
         {
           "name": "List routes (paginated)",
-          "request": { "method": "GET", "url": "{{base}}/routes?pageNumber=0&offset=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/routes?pageNumber=0&pageSize=10", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Get route by ID",
@@ -424,7 +457,7 @@
           "name": "Available drivers for route",
           "request": {
             "method": "GET",
-            "url": "{{base}}/routes/1/drivers?shiftDate=2026-06-10&startTime=07:00&endTime=17:00",
+            "url": "{{base}}/routes/1/drivers?shiftDate=2026-06-09&startTime=07:00&endTime=17:00",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
           }
         },
@@ -432,15 +465,23 @@
           "name": "Available drivers (by source + dest ID)",
           "request": {
             "method": "GET",
-            "url": "{{base}}/routes/drivers/available?sourceLocationId=1&destinationLocationId=2&shiftDate=2026-06-10&startTime=07:00&endTime=17:00",
+            "url": "{{base}}/routes/drivers/available?sourceLocationId=1&destinationLocationId=2&shiftDate=2026-06-09&startTime=07:00&endTime=17:00",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
           }
         },
         {
-          "name": "Available vehicles for route",
+          "name": "Available vehicles for route (leg 1)",
           "request": {
             "method": "GET",
-            "url": "{{base}}/routes/1/vehicles/available?date=2026-06-10&startTime=07:00&endTime=17:00",
+            "url": "{{base}}/routes/1/vehicles/available?leg=1&date=2026-06-09&startTime=07:00&endTime=17:00",
+            "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
+          }
+        },
+        {
+          "name": "Available vehicles for route (leg 2 — hub source)",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/routes/1/vehicles/available?leg=2&date=2026-06-09&startTime=07:00&endTime=17:00",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
           }
         },
@@ -448,7 +489,7 @@
           "name": "Available vehicles (by source location)",
           "request": {
             "method": "GET",
-            "url": "{{base}}/routes/vehicles/available?sourceLocationId=1&date=2026-06-10&startTime=07:00&endTime=17:00",
+            "url": "{{base}}/routes/vehicles/available?sourceLocationId=1&date=2026-06-09&startTime=07:00&endTime=17:00",
             "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }]
           }
         },
@@ -463,11 +504,11 @@
       "item": [
         {
           "name": "Fleet status (all drivers today)",
-          "request": { "method": "GET", "url": "{{base}}/fleet/status?date=2026-06-07", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/fleet/status?date=2026-06-09", "header": [{ "key": "X-User-Id", "value": "{{adminId}}" }] }
         },
         {
           "name": "Fleet status (single driver)",
-          "request": { "method": "GET", "url": "{{base}}/fleet/status?date=2026-06-07&driverId=1", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
+          "request": { "method": "GET", "url": "{{base}}/fleet/status?date=2026-06-09&driverId=1", "header": [{ "key": "X-User-Id", "value": "{{driverId}}" }] }
         }
       ]
     },

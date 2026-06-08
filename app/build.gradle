@@ -31,12 +31,14 @@ tasks.named('test') {
 	useJUnitPlatform()
 }
 
-tasks.register('seedDb') {
+tasks.register('seedDb', Exec) {
 	group = 'database'
-	description = 'Load mock data into the local database (requires app DB to be running and migrated).'
-	doLast {
-		exec {
-			commandLine './gradlew', ':app:bootRun', '--args=--spring.profiles.active=seed'
-		}
-	}
+	description = 'Load mock data into the local database (requires DB to be running and migrated).'
+	environment 'PGPASSWORD', 'postgres'
+	commandLine 'psql',
+		'-h', 'localhost',
+		'-p', '5433',
+		'-U', 'postgres',
+		'-d', 'delivery_management',
+		'-f', "${projectDir}/src/main/resources/db/seed/mock_data.sql"
 }

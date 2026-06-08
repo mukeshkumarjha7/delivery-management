@@ -1,5 +1,6 @@
 package io.github.mukesh.deliverymanagement.inventory.models;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.product.models.Product;
@@ -18,11 +19,19 @@ public class Inventory extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id", nullable = false)
+    @JsonIgnore
     private Location location;
+
+    @Column(name = "location_id", insertable = false, updatable = false)
+    private Long locationId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id", nullable = false)
+    @JsonIgnore
     private Product product;
+
+    @Column(name = "product_id", insertable = false, updatable = false)
+    private Long productId;
 
     @Column(name = "quantity_gallons", nullable = false)
     private BigDecimal quantityGallons;
@@ -43,7 +52,9 @@ public class Inventory extends BaseEntity {
         this.quantityGallons = this.quantityGallons.subtract(amount);
     }
 
-    public Location getLocation() { return location; }
-    public Product getProduct() { return product; }
-    public BigDecimal getQuantityGallons() { return quantityGallons; }
+    @JsonIgnore public Location getLocation() { return location; }
+    @JsonIgnore public Product getProduct()   { return product; }
+    public Long getLocationId()               { return locationId; }
+    public Long getProductId()                { return productId; }
+    public BigDecimal getQuantityGallons()    { return quantityGallons; }
 }

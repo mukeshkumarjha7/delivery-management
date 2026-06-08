@@ -1,5 +1,6 @@
 package io.github.mukesh.deliverymanagement.order.models;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import io.github.mukesh.deliverymanagement.shift.models.Shift;
@@ -25,11 +26,19 @@ public class Order extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "source_location_id")
+    @JsonIgnore
     private Location sourceLocation;
+
+    @Column(name = "source_location_id", insertable = false, updatable = false)
+    private Long sourceLocationId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id")
+    @JsonIgnore
     private Location destinationLocation;
+
+    @Column(name = "location_id", insertable = false, updatable = false)
+    private Long destinationLocationId;
 
     @Column(name = "requested_date")
     private LocalDate requestedDate;
@@ -47,7 +56,11 @@ public class Order extends BaseEntity {
      */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "shift_id")
+    @JsonIgnore
     private Shift shift;
+
+    @Column(name = "shift_id", insertable = false, updatable = false)
+    private Long shiftId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -94,12 +107,15 @@ public class Order extends BaseEntity {
         this.failureReason = reason;
     }
 
-    public Location getSourceLocation()         { return sourceLocation; }
-    public Location getDestinationLocation()    { return destinationLocation; }
+    @JsonIgnore public Location getSourceLocation()      { return sourceLocation; }
+    @JsonIgnore public Location getDestinationLocation() { return destinationLocation; }
+    @JsonIgnore public Shift getShift()                  { return shift; }
+    public Long getSourceLocationId()                    { return sourceLocationId; }
+    public Long getDestinationLocationId()               { return destinationLocationId; }
+    public Long getShiftId()                             { return shiftId; }
     public LocalDate getRequestedDate()         { return requestedDate; }
     public LocalTime getRequestedStartTime()    { return requestedStartTime; }
     public LocalTime getRequestedEndTime()      { return requestedEndTime; }
-    public Shift getShift()                     { return shift; }
     public OrderStatus getStatus()              { return status; }
     public String getFailureReason()            { return failureReason; }
     public List<OrderItem> getItems()           { return items; }
