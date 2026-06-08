@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/users")
+@RequestMapping("/admin/users")
 public class UserController extends AdminApiController {
 
     @Autowired
@@ -31,9 +31,9 @@ public class UserController extends AdminApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<User>>> findAll(
             @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int offset) {
+            @RequestParam(defaultValue = "10") int pageSize) {
         return ResponseEntity.ok(ApiResponse.ok(
-                PagedResponse.of(userService.findAll(PageRequest.of(pageNumber, offset)))));
+                PagedResponse.of(userService.findAll(PageRequest.of(pageNumber, pageSize)))));
     }
 
     @GetMapping("/{id}")

@@ -1,6 +1,7 @@
 package io.github.mukesh.deliverymanagement.shift.models;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
 import io.github.mukesh.deliverymanagement.driver.models.Driver;
@@ -22,7 +23,11 @@ public class Shift extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "driver_id", nullable = false)
+    @JsonIgnore
     private Driver driver;
+
+    @Column(name = "driver_id", insertable = false, updatable = false)
+    private Long driverId;
 
     @Column(name = "shift_date", nullable = false)
     private LocalDate shiftDate;
@@ -62,12 +67,10 @@ public class Shift extends BaseEntity {
                 && this.endTime.isAfter(from);
     }
 
-    public Driver getDriver()         { return driver; }
-    public LocalDate getShiftDate()   { return shiftDate; }
-    public LocalTime getStartTime()   { return startTime; }
-    public LocalTime getEndTime()     { return endTime; }
-    public ShiftStatus getStatus()    { return status; }
-
-    public Long getDriverId()         { return driver != null ? driver.getId() : null; }
-    public Long getDriverHubLocationId() { return driver != null ? driver.getHubLocationId() : null; }
+    @JsonIgnore public Driver getDriver()  { return driver; }
+    public LocalDate getShiftDate()        { return shiftDate; }
+    public LocalTime getStartTime()        { return startTime; }
+    public LocalTime getEndTime()          { return endTime; }
+    public ShiftStatus getStatus()         { return status; }
+    public Long getDriverId()              { return driverId; }
 }

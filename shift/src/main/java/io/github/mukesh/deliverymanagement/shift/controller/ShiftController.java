@@ -34,9 +34,9 @@ public class ShiftController extends AuthenticatedApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<Shift>>> findAll(
             @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int offset) {
+            @RequestParam(defaultValue = "10") int pageSize) {
         return ResponseEntity.ok(ApiResponse.ok(
-                PagedResponse.of(shiftService.findAll(PageRequest.of(pageNumber, offset)))));
+                PagedResponse.of(shiftService.findAll(PageRequest.of(pageNumber, pageSize)))));
     }
 
     /** GET /api/shifts/date?date=2026-06-07 — all non-cancelled shifts for a calendar date. */

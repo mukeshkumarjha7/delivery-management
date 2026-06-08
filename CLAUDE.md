@@ -179,7 +179,7 @@ assertAdmin(request)     // → void, throws ForbiddenException if current user 
 
 ## Pagination
 
-All list endpoints accept `pageNumber` and `offset` as query params. 
+All list endpoints accept `pageNumber` and `pageSize` as query params. 
 Convert it to `Pageable` in the controller and use it in service and persistence use Spring Data's `Page<T>` / `Pageable`.
 
 ```java
@@ -187,8 +187,8 @@ Convert it to `Pageable` in the controller and use it in service and persistence
 @GetMapping
 public ResponseEntity<ApiResponse<PagedResponse<Driver>>> findAll(
         @RequestParam(defaultValue = "0")  int pageNumber,
-        @RequestParam(defaultValue = "10") int offset) {
-    Pageable pageable = PageRequest.of(pageNumber, offset);
+        @RequestParam(defaultValue = "10") int pageSize) {
+    Pageable pageable = PageRequest.of(pageNumber, pageSize);
     return ResponseEntity.ok(ApiResponse.ok(PagedResponse.of(driverService.findAll(pageable))));
 }
 
@@ -327,7 +327,7 @@ hub/
 2. `persistence/` Persistence interface: same signature
 3. `persistence/` PersistenceImpl: `return repository.findByDriverId(id, p);`
 4. `service/` Service: `Page<X> findByDriverId(Long id, Pageable p) { return persistence.findByDriverId(id, p); }`
-5. `controller/` Controller: accept `int pageNumber, int offset`, build `PageRequest.of(pageNumber, offset)`
+5. `controller/` Controller: accept `int pageNumber, int pageSize`, build `PageRequest.of(pageNumber, pageSize)`
 6. **Keep the non-paginated `List<X> findByY(id)` in the Persistence interface** if it is used internally by another service.
 
 ### Internal vs API list methods
@@ -405,7 +405,7 @@ All SQL migrations live in `app/src/main/resources/db/migration/` and follow `V{
 ---
 
 ## What Is Pending / Not Yet Implemented
-- **Pagination**: mid-implementation — controller layer uses `pageNumber` + `offset` params; service/persistence layers use `Page<T>` / `Pageable`. Not all modules are complete yet.
+- **Pagination**: mid-implementation — controller layer uses `pageNumber` + `pageSize` params; service/persistence layers use `Page<T>` / `Pageable`. Not all modules are complete yet.
 - **DTO mapping**: currently using static `from(Entity)` factory methods. MapStruct or a dedicated mapper class is planned for future.
 - **TripService / TripController**: `Trip` entity and repository exist in `consignment`, but no CRUD layer yet.
 - **`ShiftStatus.OFF`**: rest day is currently inferred (no Trip record for that date), not a first-class field.

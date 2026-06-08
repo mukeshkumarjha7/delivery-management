@@ -30,9 +30,9 @@ public class LocationController extends AuthenticatedApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<Location>>> findAll(
             @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int offset) {
+            @RequestParam(defaultValue = "10") int pageSize) {
         return ResponseEntity.ok(ApiResponse.ok(
-                PagedResponse.of(locationService.findAll(PageRequest.of(pageNumber, offset)))));
+                PagedResponse.of(locationService.findAll(PageRequest.of(pageNumber, pageSize)))));
     }
 
     @GetMapping("/{id}")

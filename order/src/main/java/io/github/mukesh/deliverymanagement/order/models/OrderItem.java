@@ -11,7 +11,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import java.math.BigDecimal;
 
@@ -26,13 +25,10 @@ public class OrderItem extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id")
+    @JsonIgnore
     private Product product;
 
-    /**
-     * Holds the productId from the incoming JSON until the service resolves it
-     * to a Product entity. Not persisted.
-     */
-    @Transient
+    @Column(name = "product_id", insertable = false, updatable = false)
     private Long productId;
 
     @Column(name = "assigned_quantity", nullable = false)
@@ -53,6 +49,7 @@ public class OrderItem extends BaseEntity {
 
     public OrderItem(Product product, BigDecimal assignedQuantity) {
         this.product = product;
+        this.productId = product.getId();
         this.assignedQuantity = assignedQuantity;
     }
 
@@ -69,8 +66,8 @@ public class OrderItem extends BaseEntity {
         this.deliveredQuantity = deliveredQuantity;
     }
 
-    public Long getProductId() { return product != null ? product.getId() : productId; }
-    public Product getProduct() { return product; }
+    public Long getProductId()          { return productId; }
+    @JsonIgnore public Product getProduct() { return product; }
     public BigDecimal getAssignedQuantity() { return assignedQuantity; }
     public BigDecimal getDeliveredQuantity() { return deliveredQuantity; }
 }

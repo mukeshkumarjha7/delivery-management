@@ -3,9 +3,7 @@ package io.github.mukesh.deliverymanagement.common.controller;
 import io.github.mukesh.deliverymanagement.common.UserRole;
 import io.github.mukesh.deliverymanagement.common.exception.ForbiddenException;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.web.bind.annotation.RequestMapping;
 
-@RequestMapping(ApiRoutes.API_PREFIX)
 public abstract class AuthenticatedApiController extends BaseApiController {
 
     protected Long currentUserId(HttpServletRequest request) {

@@ -30,9 +30,9 @@ public class VehicleController extends AuthenticatedApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<Vehicle>>> findAll(
             @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int offset) {
+            @RequestParam(defaultValue = "10") int pageSize) {
         return ResponseEntity.ok(ApiResponse.ok(
-                PagedResponse.of(vehicleService.findAll(PageRequest.of(pageNumber, offset)))));
+                PagedResponse.of(vehicleService.findAll(PageRequest.of(pageNumber, pageSize)))));
     }
 
     @GetMapping("/{id}")

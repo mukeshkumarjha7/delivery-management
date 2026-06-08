@@ -1,5 +1,6 @@
 package io.github.mukesh.deliverymanagement.consignment.models.route;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
 import io.github.mukesh.deliverymanagement.location.models.Location;
 import jakarta.persistence.Column;
@@ -31,15 +32,27 @@ public class Route extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "source_id", nullable = false)
+    @JsonIgnore
     private Location source;
+
+    @Column(name = "source_id", insertable = false, updatable = false)
+    private Long sourceId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "hub_id", nullable = false)
+    @JsonIgnore
     private Location hub;
+
+    @Column(name = "hub_id", insertable = false, updatable = false)
+    private Long hubId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "terminal_id", nullable = false)
+    @JsonIgnore
     private Location terminal;
+
+    @Column(name = "terminal_id", insertable = false, updatable = false)
+    private Long terminalId;
 
     @Column(name = "distance_km", precision = 10, scale = 2)
     private BigDecimal distanceKm;
@@ -64,10 +77,13 @@ public class Route extends BaseEntity {
         this.status = RouteStatus.ACTIVE;
     }
 
-    public String getName() { return name; }
-    public Location getSource() { return source; }
-    public Location getHub() { return hub; }
-    public Location getTerminal() { return terminal; }
+    public String getName()               { return name; }
+    @JsonIgnore public Location getSource()   { return source; }
+    @JsonIgnore public Location getHub()      { return hub; }
+    @JsonIgnore public Location getTerminal() { return terminal; }
+    public Long getSourceId()             { return sourceId; }
+    public Long getHubId()                { return hubId; }
+    public Long getTerminalId()           { return terminalId; }
     public BigDecimal getDistanceKm() { return distanceKm; }
     public boolean isMultiDay() { return multiDay; }
     public RouteStatus getStatus() { return status; }

@@ -1,6 +1,7 @@
 package io.github.mukesh.deliverymanagement.allocation.models;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.mukesh.deliverymanagement.common.entity.BaseEntity;
 import io.github.mukesh.deliverymanagement.inventory.models.Inventory;
@@ -22,11 +23,19 @@ public class Allocation extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "shift_id", nullable = false)
+    @JsonIgnore
     private Shift shift;
+
+    @Column(name = "shift_id", insertable = false, updatable = false)
+    private Long shiftId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "inventory_id", nullable = false)
+    @JsonIgnore
     private Inventory inventory;
+
+    @Column(name = "inventory_id", insertable = false, updatable = false)
+    private Long inventoryId;
 
     @Column(name = "allocated_quantity", nullable = false, precision = 14, scale = 2)
     private BigDecimal allocatedQuantity;
@@ -56,8 +65,10 @@ public class Allocation extends BaseEntity {
         this.status = AllocationStatus.RETURNED;
     }
 
-    public Shift getShift() { return shift; }
-    public Inventory getInventory() { return inventory; }
+    @JsonIgnore public Shift getShift()         { return shift; }
+    @JsonIgnore public Inventory getInventory() { return inventory; }
+    public Long getShiftId()                    { return shiftId; }
+    public Long getInventoryId()                { return inventoryId; }
     public BigDecimal getAllocatedQuantity() { return allocatedQuantity; }
     public AllocationStatus getStatus() { return status; }
 }

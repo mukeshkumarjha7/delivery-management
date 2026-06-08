@@ -45,9 +45,9 @@ public class RouteController extends AuthenticatedApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<RouteDto>>> findAll(
             @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int offset) {
+            @RequestParam(defaultValue = "10") int pageSize) {
         return ResponseEntity.ok(ApiResponse.ok(
-                PagedResponse.of(routeService.findAll(PageRequest.of(pageNumber, offset)).map(RouteDto::from))));
+                PagedResponse.of(routeService.findAll(PageRequest.of(pageNumber, pageSize)).map(RouteDto::from))));
     }
 
     @GetMapping("/{id}")

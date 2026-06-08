@@ -38,9 +38,9 @@ public class InventoryController extends AuthenticatedApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<Inventory>>> findAll(
             @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int offset) {
+            @RequestParam(defaultValue = "10") int pageSize) {
         return ResponseEntity.ok(ApiResponse.ok(
-                PagedResponse.of(inventoryService.findAll(PageRequest.of(pageNumber, offset)))));
+                PagedResponse.of(inventoryService.findAll(PageRequest.of(pageNumber, pageSize)))));
     }
 
     @GetMapping("/{id}")

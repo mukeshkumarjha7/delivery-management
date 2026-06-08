@@ -31,9 +31,9 @@ public class AllocationController extends AuthenticatedApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<Allocation>>> findAll(
             @RequestParam(defaultValue = "0") int pageNumber,
-            @RequestParam(defaultValue = "10") int offset) {
+            @RequestParam(defaultValue = "10") int pageSize) {
         return ResponseEntity.ok(ApiResponse.ok(
-                PagedResponse.of(allocationService.findAll(PageRequest.of(pageNumber, offset)))));
+                PagedResponse.of(allocationService.findAll(PageRequest.of(pageNumber, pageSize)))));
     }
 
     @GetMapping("/{id}")
